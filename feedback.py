@@ -23,7 +23,7 @@ import self_updater
 DEFAULT_FEEDBACK_RELAY_URL = "https://script.google.com/macros/s/AKfycbz_I_N8KGChZfpJIXgRIhqs9QeiaBJVqJk08QCuTvRkj81wsZbnZxm93KnxJcon-08w/exec"
 REMOTE_CONFIG_HOST = "raw.githubusercontent.com"
 
-_FAST_SSL = ssl._create_unverified_context()
+_VERIFIED_SSL = ssl.create_default_context()
 
 
 def _https_request_ipv4_first(

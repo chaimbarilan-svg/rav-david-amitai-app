@@ -20,7 +20,7 @@ import urllib.parse
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
-ARCHIVE_ROOT = Path(r"C:\Users\User\Downloads\כל שיעורי הרב דוד אמיתי")
+ARCHIVE_ROOT = Path.home() / "Downloads" / "כל שיעורי הרב דוד אמיתי"
 EXE_PATH = ARCHIVE_ROOT / "תוכנת העתקת שיעורי רב דוד אמיתי.exe"
 GIT_EXE = r"C:\Program Files\Git\cmd\git.exe" if os.path.exists(r"C:\Program Files\Git\cmd\git.exe") else "git"
 _SSL = ssl._create_unverified_context()

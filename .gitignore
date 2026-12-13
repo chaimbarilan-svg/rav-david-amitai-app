@@ -11,3 +11,11 @@ _diag_*.py
 _verify_*.py
 _clean_*.py
 _check_*.py
+convert_generated_logo.py
+diag_exe.py
+make_app_logo.py
+make_rav_audio_storage_logo.py
+stage_updater_assets.py
+test_portable_app.py
+test_updater_scan.py
+verify_c_exe_tree.py

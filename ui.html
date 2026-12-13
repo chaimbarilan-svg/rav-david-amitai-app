@@ -785,6 +785,16 @@
 </div>
 
 <script>
+const APP_CSRF_TOKEN = "__CSRF_TOKEN__";
+const _nativeFetch = window.fetch.bind(window);
+window.fetch = function(resource, init = {}) {
+  const nextInit = { ...init };
+  const hdrs = new Headers(nextInit.headers || {});
+  hdrs.set("X-App-Token", APP_CSRF_TOKEN);
+  nextInit.headers = hdrs;
+  return _nativeFetch(resource, nextInit);
+};
+
 let CATALOG = null; // { mains: [ { name, subs: [ { name, files: [ { rel, name, bytes, dur } ] } ], direct_files: [] } ], total_files, total_hours }
 let ALL_FILES = []; // flat list of file objects
 const SELECTED = new Set(); // set of rel paths
@@ -809,7 +819,7 @@ function fmtHours(sec) {
 }
 
 function esc(s) {
-  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 }
 
 const NODE_BY_ID = {};
@@ -1693,7 +1703,7 @@ function sendHeartbeat() {
 sendHeartbeat();
 setInterval(sendHeartbeat, 4000);
 window.addEventListener("pagehide", () => {
-  try { navigator.sendBeacon("/api/window_closing", "{}"); } catch (e) {}
+  try { navigator.sendBeacon("/api/window_closing?token=" + encodeURIComponent(APP_CSRF_TOKEN), "{}"); } catch (e) {}
 });
 </script>
 </body>

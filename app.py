@@ -7,6 +7,8 @@ import base64
 import ctypes
 import json
 import os
+import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -38,8 +40,8 @@ def get_archive_root() -> Path:
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
         return exe_dir
-    # Dev mode fallback
-    default_root = Path(r"C:\Users\User\Downloads\כל שיעורי הרב דוד אמיתי")
+    # Dev mode fallback (no hardcoded username!)
+    default_root = Path.home() / "Downloads" / "כל שיעורי הרב דוד אמיתי"
     if default_root.exists():
         return default_root
     return Path.cwd()
@@ -311,8 +313,17 @@ def process_one_file(
     if job_cancel.is_set():
         return ("cancelled", rel_path)
 
-    src = ARCHIVE_ROOT / rel_path
-    dst = target_base / rel_path
+    src = (ARCHIVE_ROOT / rel_path).resolve()
+    dst = (target_base / rel_path).resolve()
+    # Strict path-traversal & file-type guard
+    if (
+        not src.is_relative_to(ARCHIVE_ROOT.resolve())
+        or not dst.is_relative_to(target_base.resolve())
+        or src.suffix.lower() != ".mp3"
+        or "_bin" in src.relative_to(ARCHIVE_ROOT.resolve()).parts
+        or not src.is_file()
+    ):
+        return ("err:blocked_unsafe_path", Path(rel_path).name)
     dst.parent.mkdir(parents=True, exist_ok=True)
 
     if skip_existing and dst.exists() and dst.stat().st_size > 10_000:
@@ -428,9 +439,12 @@ def copy_portable_app_self(target_base: Path) -> bool:
 
 def run_transfer_job(payload: dict):
     files = payload.get("files") or []
-    dest_root = Path(payload["dest_root"])
-    dest_name = (payload.get("dest_folder_name") or "שיעורי הרב דוד אמיתי").strip()
-    target_base = dest_root / dest_name if dest_name else dest_root
+    dest_root = Path(payload["dest_root"]).resolve()
+    raw_dest_name = (payload.get("dest_folder_name") or "שיעורי הרב דוד אמיתי").strip()
+    dest_name = re.sub(r'[\\/:*?"<>|]+', " - ", raw_dest_name).replace("..", "").strip(" .")
+    target_base = (dest_root / dest_name).resolve() if dest_name else dest_root
+    if not target_base.is_relative_to(dest_root):
+        target_base = dest_root
     target_base.mkdir(parents=True, exist_ok=True)
 
     speed = float(payload.get("speed") or 1.0)
@@ -619,11 +633,19 @@ app_upd_state = {
 
 
 def run_app_self_update(payload: dict):
-    dl_url = (payload.get("download_url") or "").strip()
-    exp_size = int(payload.get("asset_size") or 0)
-    exp_sha = (payload.get("sha256") or "").strip()
     relaunch = bool(payload.get("relaunch", "--no-browser" not in sys.argv))
     target_exe = self_updater.get_running_exe_target(ARCHIVE_ROOT)
+
+    # Server-side authoritative verification against GitHub Releases API (never trust client-supplied URLs or hashes!)
+    verified = self_updater.check_github_app_update(ARCHIVE_ROOT)
+    dl_url = (verified.get("download_url") or "").strip()
+    exp_size = int(verified.get("asset_size") or 0)
+    exp_sha = (verified.get("sha256") or "").strip()
+    if not verified.get("ok") or not verified.get("has_update") or not dl_url or len(exp_sha) != 64:
+        err_m = verified.get("error") or "אין עדכון מאומת זמין מ-GitHub או שחסרה חתימת SHA-256"
+        with app_upd_lock:
+            app_upd_state.update({"running": False, "phase": "error", "error": err_m, "message": err_m})
+        return
 
     def _prog(done_b: int, tot_b: int):
         pct = int(round((done_b / tot_b) * 100)) if tot_b > 0 else 50
@@ -677,6 +699,9 @@ def run_app_self_update(payload: dict):
 # ---------------------------------------------------------------------------
 # Embedded HTML + Portrait loader
 # ---------------------------------------------------------------------------
+SESSION_CSRF_TOKEN = secrets.token_urlsafe(32)
+
+
 def load_ui_html() -> bytes:
     ui_path = BUNDLE_DIR / "ui.html"
     html_str = ui_path.read_text(encoding="utf-8")
@@ -696,6 +721,7 @@ def load_ui_html() -> bytes:
         fav_uri = "data:image/png;base64," + base64.b64encode(fav_cand.read_bytes()).decode("ascii")
     html_str = html_str.replace("__FAVICON_DATA_URI__", fav_uri)
     html_str = html_str.replace("__APP_VERSION__", self_updater.APP_VERSION)
+    html_str = html_str.replace("__CSRF_TOKEN__", SESSION_CSRF_TOKEN)
     return html_str.encode("utf-8")
 
 
@@ -737,20 +763,53 @@ class AppHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # Silent console
 
+    def _is_valid_host_and_origin(self) -> bool:
+        """Block DNS-rebinding and cross-origin browser requests."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        srv_port = self.server.server_port
+        if host not in (f"127.0.0.1:{srv_port}", f"localhost:{srv_port}"):
+            return False
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin and origin not in (f"http://127.0.0.1:{srv_port}", f"http://localhost:{srv_port}"):
+            return False
+        return True
+
+    def _has_valid_csrf(self, allow_query_token: bool = False) -> bool:
+        tok = (self.headers.get("X-App-Token") or "").strip()
+        if not tok and allow_query_token:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            tok = (qs.get("token") or [""])[0].strip()
+        return bool(tok) and secrets.compare_digest(tok, SESSION_CSRF_TOKEN)
+
     def _send_json(self, obj, code=200):
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
+        if not self._is_valid_host_and_origin():
+            self.send_error(403, "Forbidden Host/Origin")
+            return
         path = urllib.parse.urlparse(self.path).path
         if path in ("/", "/index.html"):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            )
             self.send_header("Content-Length", str(len(UI_HTML_BYTES)))
             self.end_headers()
             self.wfile.write(UI_HTML_BYTES)
@@ -759,6 +818,9 @@ class AppHandler(BaseHTTPRequestHandler):
         elif path == "/api/drives":
             self._send_json({"drives": list_target_drives()})
         elif path == "/api/browse_folder":
+            if not self._has_valid_csrf():
+                self._send_json({"ok": False, "error": "forbidden_csrf"}, 403)
+                return
             self._send_json(browse_folder_dialog())
         elif path == "/api/status":
             with job_lock:
@@ -784,8 +846,18 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
+        if not self._is_valid_host_and_origin():
+            self.send_error(403, "Forbidden Host/Origin")
+            return
         path = urllib.parse.urlparse(self.path).path
+        allow_q = (path == "/api/window_closing")
+        if not self._has_valid_csrf(allow_query_token=allow_q):
+            self._send_json({"ok": False, "error": "forbidden_csrf"}, 403)
+            return
         length = int(self.headers.get("Content-Length") or 0)
+        if length < 0 or length > 2_097_152:
+            self._send_json({"ok": False, "error": "payload_too_large"}, 413)
+            return
         body = self.rfile.read(length) if length > 0 else b"{}"
         try:
             payload = json.loads(body.decode("utf-8"))
@@ -844,10 +916,6 @@ class AppHandler(BaseHTTPRequestHandler):
             threading.Thread(target=run_download_updates, args=(items, patches), daemon=True).start()
             self._send_json({"ok": True})
         elif path == "/api/apply_app_update":
-            dl_url = (payload.get("download_url") or "").strip()
-            if not dl_url:
-                self._send_json({"ok": False, "error": "missing_download_url"}, 400)
-                return
             with app_upd_lock:
                 if app_upd_state["running"] or app_upd_state["phase"] == "restarting":
                     self._send_json({"ok": False, "error": "already_running"}, 409)
@@ -858,7 +926,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     "downloaded": 0,
                     "total": int(payload.get("asset_size") or 0),
                     "pct": 3,
-                    "message": "מתחבר ל-GitHub להורדת הגרסה החדשה...",
+                    "message": "מאמת חתימת גרסה מול GitHub...",
                     "error": "",
                 })
             threading.Thread(target=run_app_self_update, args=(payload,), daemon=True).start()

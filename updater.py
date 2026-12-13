@@ -31,8 +31,8 @@ from pathlib import Path
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TRCK, TXXX, ID3NoHeaderError
 import remote_patches
 
-# Fast SSL context (never stalls on PyInstaller/Windows cert lookup)
-_FAST_SSL = ssl._create_unverified_context()
+# Verified SSL context using Windows OS Trusted Root Store
+_FAST_SSL = ssl.create_default_context()
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0"}
