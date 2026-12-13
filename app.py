@@ -701,6 +701,36 @@ def load_ui_html() -> bytes:
 
 UI_HTML_BYTES = load_ui_html()
 SERVER_REF = {"httpd": None}
+HEARTBEAT_STATE = {"seen_client": False, "last_ts": time.time()}
+
+
+def _has_active_work() -> bool:
+    with job_lock:
+        if job_state["running"]:
+            return True
+    with upd_lock:
+        if upd_state["running"]:
+            return True
+    with app_upd_lock:
+        if app_upd_state["running"] or app_upd_state["phase"] == "restarting":
+            return True
+    return False
+
+
+def _watchdog_auto_exit():
+    """Auto-exit background server when user closes the app window via 'X' (and no background job is active)."""
+    while True:
+        time.sleep(3.0)
+        if not HEARTBEAT_STATE["seen_client"]:
+            continue
+        idle_sec = time.time() - HEARTBEAT_STATE["last_ts"]
+        if idle_sec > 16.0 and not _has_active_work():
+            try:
+                if SERVER_REF["httpd"]:
+                    SERVER_REF["httpd"].shutdown()
+            except Exception:
+                pass
+            os._exit(0)
 
 
 class AppHandler(BaseHTTPRequestHandler):
@@ -746,6 +776,10 @@ class AppHandler(BaseHTTPRequestHandler):
         elif path == "/api/app_update_status":
             with app_upd_lock:
                 self._send_json(dict(app_upd_state))
+        elif path == "/api/heartbeat":
+            HEARTBEAT_STATE["seen_client"] = True
+            HEARTBEAT_STATE["last_ts"] = time.time()
+            self._send_json({"ok": True})
         else:
             self.send_error(404)
 
@@ -833,9 +867,13 @@ class AppHandler(BaseHTTPRequestHandler):
             tot = int(payload.get("total_files") or 0)
             res = feedback.send_user_feedback(payload, ARCHIVE_ROOT, total_files=tot)
             self._send_json(res, 200 if res.get("ok") else 400)
+        elif path == "/api/window_closing":
+            self._send_json({"ok": True})
+            if not _has_active_work():
+                HEARTBEAT_STATE["last_ts"] = time.time() - 13.5  # Give 2.5s grace in case it was just a page refresh (F5)!
         elif path == "/api/shutdown":
             self._send_json({"ok": True})
-            threading.Thread(target=lambda: (time.sleep(0.3), SERVER_REF["httpd"].shutdown()), daemon=True).start()
+            threading.Thread(target=lambda: (time.sleep(0.3), os._exit(0)), daemon=True).start()
         else:
             self.send_error(404)
 
@@ -880,6 +918,7 @@ def main():
 
     if "--no-browser" not in sys.argv:
         threading.Timer(0.4, open_app_window, args=(url,)).start()
+        threading.Thread(target=_watchdog_auto_exit, daemon=True).start()
 
     try:
         httpd.serve_forever()

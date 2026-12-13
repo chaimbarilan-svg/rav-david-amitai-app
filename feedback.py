@@ -62,36 +62,32 @@ def _https_request_ipv4_first(
         resp_status = 0
         resp_loc = None
         resp_bytes = b""
-        connected = False
+        last_err = None
 
         for attempt in range(3):
             if attempt > 0:
                 time.sleep(0.35 * attempt)
-            for fam in (socket.AF_INET, socket.AF_INET6):
-                try:
-                    infos = socket.getaddrinfo(host, port, fam, socket.SOCK_STREAM)
-                    if not infos:
-                        continue
-                    ip = infos[0][4][0]
-                    sock = socket.create_connection((ip, port), timeout=timeout)
-                    ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
-                    conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=_FAST_SSL)
-                    conn.sock = ssock
-                    conn.request(cur_method, path_q, body=cur_body, headers=req_headers)
-                    resp = conn.getresponse()
-                    resp_status = resp.status
-                    resp_loc = resp.getheader("Location")
-                    resp_bytes = resp.read()
-                    conn.close()
-                    connected = True
-                    break
-                except Exception:
-                    continue
-            if connected:
+            conn = None
+            try:
+                conn = self_updater._connect_ipv4_first_tls(host, port, connect_timeout=6.0, read_timeout=timeout)
+                conn.request(cur_method, path_q, body=cur_body, headers=req_headers)
+                resp = conn.getresponse()
+                resp_status = resp.status
+                resp_loc = resp.getheader("Location")
+                resp_bytes = resp.read()
+                conn.close()
+                last_err = None
                 break
+            except Exception as e:
+                last_err = e
+                if conn:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
 
-        if not connected:
-            raise ConnectionError(f"לא ניתן להתחבר לשרת המשוב ({host})")
+        if last_err is not None and resp_status == 0:
+            raise ConnectionError(f"לא ניתן להתחבר לשרת המשוב ({host}): {last_err}")
 
         # Google Apps Script returns HTTP 302 after executing doPost() to serve the JSON response via GET!
         if resp_status in (301, 302, 303, 307, 308) and resp_loc:
