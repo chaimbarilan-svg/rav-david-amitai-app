@@ -48,47 +48,43 @@ def _https_get_bytes(url: str, timeout: float = 20.0, max_redirects: int = 6) ->
         port = parsed.port or 443
         path_q = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
 
-        connected = False
         st = 0
         loc = None
         data = b""
+        last_err = None
         for attempt in range(3):
             if attempt > 0:
                 time.sleep(0.35 * attempt)
-            for fam in (socket.AF_INET, socket.AF_INET6):
-                try:
-                    infos = socket.getaddrinfo(host, port, fam, socket.SOCK_STREAM)
-                    if not infos:
-                        continue
-                    ip = infos[0][4][0]
-                    sock = socket.create_connection((ip, port), timeout=timeout)
-                    ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
-                    conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=_FAST_SSL)
-                    conn.sock = ssock
-                    conn.request(
-                        "GET",
-                        path_q,
-                        headers={
-                            "Host": host,
-                            "User-Agent": f"RavDavidAmitaiPortableApp/{self_updater.APP_VERSION}",
-                            "Accept": "*/*",
-                            "Cache-Control": "no-cache",
-                            "Connection": "close",
-                        },
-                    )
-                    resp = conn.getresponse()
-                    st = resp.status
-                    loc = resp.getheader("Location")
-                    data = resp.read()
-                    conn.close()
-                    connected = True
-                    break
-                except Exception:
-                    continue
-            if connected:
+            conn = None
+            try:
+                conn = self_updater._connect_ipv4_first_tls(host, port, connect_timeout=6.0, read_timeout=timeout)
+                conn.request(
+                    "GET",
+                    path_q,
+                    headers={
+                        "Host": host,
+                        "User-Agent": f"RavDavidAmitaiPortableApp/{self_updater.APP_VERSION}",
+                        "Accept": "*/*",
+                        "Cache-Control": "no-cache",
+                        "Connection": "close",
+                    },
+                )
+                resp = conn.getresponse()
+                st = resp.status
+                loc = resp.getheader("Location")
+                data = resp.read()
+                conn.close()
+                last_err = None
                 break
-        if not connected:
-            raise ConnectionError(f"לא ניתן להתחבר אל {host}")
+            except Exception as e:
+                last_err = e
+                if conn:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+        if last_err is not None and st == 0:
+            raise ConnectionError(f"לא ניתן להתחבר אל {host}: {last_err}")
         if st in (301, 302, 303, 307, 308) and loc:
             cur_url = urllib.parse.urljoin(cur_url, loc)
             continue

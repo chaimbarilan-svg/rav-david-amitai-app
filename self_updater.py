@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 DEFAULT_GITHUB_REPO = "chaimbarilan-svg/rav-david-amitai-app"
 
 _FAST_SSL = ssl._create_unverified_context()
@@ -65,37 +65,97 @@ def get_github_repo(archive_root: Path) -> str:
     return DEFAULT_GITHUB_REPO
 
 
-def _fast_https_request(host: str, path: str, headers: dict, timeout: float = 7.0):
-    """IPv4-first HTTPS GET with automatic 3x retry against transient ISP connection resets."""
+def _connect_ipv4_first_tls(host: str, port: int = 443, connect_timeout: float = 6.0, read_timeout: float = 30.0):
+    """
+    Connect over IPv4 FIRST across all returned A-records & retries (never falling into a 25s dead-IPv6 black hole
+    on transient ISP 10054 resets!). Falls back to IPv6 with a fast 3s connect timeout only if IPv4 is unavailable.
+    """
     import time
-    for attempt in range(3):
-        if attempt > 0:
-            time.sleep(0.35 * attempt)
-        for fam in (socket.AF_INET, socket.AF_INET6):
+    last_err = None
+    # Pass 1: IPv4 with retries across all CDN IPs
+    try:
+        v4_infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+    except Exception as e:
+        v4_infos = []
+        last_err = e
+
+    if v4_infos:
+        v4_ips = []
+        for inf in v4_infos:
+            ip = inf[4][0]
+            if ip not in v4_ips:
+                v4_ips.append(ip)
+        for attempt in range(4):
+            if attempt > 0:
+                time.sleep(0.3 * attempt)
+            ip = v4_ips[attempt % len(v4_ips)]
+            sock = None
             try:
-                infos = socket.getaddrinfo(host, 443, fam, socket.SOCK_STREAM)
-                if not infos:
-                    continue
-                ip = infos[0][4][0]
-                sock = socket.create_connection((ip, 443), timeout=timeout)
-                try:
-                    ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
-                    conn = http.client.HTTPSConnection(host, 443, timeout=timeout, context=_FAST_SSL)
-                    conn.sock = ssock
-                    conn.request("GET", path, headers={**headers, "Host": host, "Connection": "close"})
-                    resp = conn.getresponse()
-                    hdrs = {k.lower(): v for k, v in resp.getheaders()}
-                    body = resp.read()
-                    conn.close()
-                    return resp.status, hdrs, body
-                except Exception:
+                sock = socket.create_connection((ip, port), timeout=connect_timeout)
+                sock.settimeout(read_timeout)
+                ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
+                ssock.settimeout(read_timeout)
+                conn = http.client.HTTPSConnection(host, port, timeout=read_timeout, context=_FAST_SSL)
+                conn.sock = ssock
+                return conn
+            except Exception as e:
+                last_err = e
+                if sock:
                     try:
                         sock.close()
                     except Exception:
                         pass
-            except Exception:
-                continue
-    raise ConnectionError(f"לא ניתן להתחבר אל {host}")
+
+    # Pass 2: Fast IPv6 fallback ONLY if all IPv4 attempts failed
+    try:
+        v6_infos = socket.getaddrinfo(host, port, socket.AF_INET6, socket.SOCK_STREAM)
+        for inf in v6_infos[:2]:
+            sock = None
+            try:
+                sock = socket.create_connection((inf[4][0], port), timeout=3.0)
+                sock.settimeout(read_timeout)
+                ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
+                ssock.settimeout(read_timeout)
+                conn = http.client.HTTPSConnection(host, port, timeout=read_timeout, context=_FAST_SSL)
+                conn.sock = ssock
+                return conn
+            except Exception as e:
+                last_err = e
+                if sock:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+
+    raise ConnectionError(f"לא ניתן להתחבר אל {host} ({last_err})")
+
+
+def _fast_https_request(host: str, path: str, headers: dict, timeout: float = 10.0):
+    """IPv4-first HTTPS GET with automatic retry against transient ISP resets during request/read."""
+    import time
+    last_err = None
+    for attempt in range(3):
+        if attempt > 0:
+            time.sleep(0.3 * attempt)
+        conn = None
+        try:
+            conn = _connect_ipv4_first_tls(host, 443, connect_timeout=5.5, read_timeout=timeout)
+            conn.request("GET", path, headers={**headers, "Host": host, "Connection": "close"})
+            resp = conn.getresponse()
+            hdrs = {k.lower(): v for k, v in resp.getheaders()}
+            body = resp.read()
+            conn.close()
+            return resp.status, hdrs, body
+        except Exception as e:
+            last_err = e
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+    raise ConnectionError(f"לא ניתן להתחבר אל {host} ({last_err})")
 
 
 def check_github_app_update(archive_root: Path) -> dict:
@@ -177,48 +237,47 @@ def check_github_app_update(archive_root: Path) -> dict:
         return {**base_info, "ok": False, "error": str(e)}
 
 
-def _open_ipv4_https_stream(url: str, timeout: float = 20.0, max_redirects: int = 6):
-    """Follow HTTPS redirects using IPv4-first sockets so downloads never stall on broken IPv6."""
+def _open_ipv4_https_stream(url: str, start_byte: int = 0, timeout: float = 35.0, max_redirects: int = 6):
+    """Follow HTTPS redirects using strict IPv4-first sockets + optional HTTP Range resume."""
+    import time
     cur_url = url
     for _ in range(max_redirects):
         parsed = urllib.parse.urlparse(cur_url)
         host = parsed.hostname
         port = parsed.port or 443
         path_q = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
-        connected = False
-        import time
+
+        resp = None
+        conn = None
+        last_err = None
         for attempt in range(3):
             if attempt > 0:
                 time.sleep(0.35 * attempt)
-            for fam in (socket.AF_INET, socket.AF_INET6):
-                try:
-                    infos = socket.getaddrinfo(host, port, fam, socket.SOCK_STREAM)
-                    if not infos:
-                        continue
-                    ip = infos[0][4][0]
-                    sock = socket.create_connection((ip, port), timeout=timeout)
-                    ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
-                    conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=_FAST_SSL)
-                    conn.sock = ssock
-                    conn.request(
-                        "GET",
-                        path_q,
-                        headers={
-                            "Host": host,
-                            "User-Agent": API_HEADERS["User-Agent"],
-                            "Accept": "application/octet-stream,*/*",
-                            "Connection": "close",
-                        },
-                    )
-                    resp = conn.getresponse()
-                    connected = True
-                    break
-                except Exception:
-                    continue
-            if connected:
+            try:
+                conn = _connect_ipv4_first_tls(host, port, connect_timeout=6.5, read_timeout=timeout)
+                req_hdrs = {
+                    "Host": host,
+                    "User-Agent": API_HEADERS["User-Agent"],
+                    "Accept": "application/octet-stream,*/*",
+                    "Connection": "close",
+                }
+                if start_byte > 0:
+                    req_hdrs["Range"] = f"bytes={start_byte}-"
+                conn.request("GET", path_q, headers=req_hdrs)
+                resp = conn.getresponse()
                 break
-        if not connected:
-            raise ConnectionError(f"החיבור לשרת העדכונים ({host}) נכשל")
+            except Exception as e:
+                last_err = e
+                if conn:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                conn = None
+                resp = None
+
+        if resp is None:
+            raise ConnectionError(f"החיבור לשרת העדכונים ({host}) נכשל: {last_err}")
 
         if resp.status in (301, 302, 303, 307, 308):
             loc = resp.getheader("Location")
@@ -229,7 +288,7 @@ def _open_ipv4_https_stream(url: str, timeout: float = 20.0, max_redirects: int 
             cur_url = urllib.parse.urljoin(cur_url, loc)
             continue
 
-        if resp.status != 200:
+        if resp.status not in (200, 206):
             st = resp.status
             resp.close()
             conn.close()
@@ -258,43 +317,73 @@ def download_and_stage_exe_update(
     target_exe: Path,
     progress_cb=None,
 ) -> tuple[bool, str, Path | None]:
+    import time
     tmp_dl = target_exe.with_name(f".{target_exe.name}.part_upd")
     staged_new = target_exe.with_name(f"{target_exe.name}.new")
     tmp_dl.unlink(missing_ok=True)
     staged_new.unlink(missing_ok=True)
 
-    conn = None
-    resp = None
+    downloaded = 0
+    total = expected_size or 0
+    last_err = None
+
     try:
-        conn, resp = _open_ipv4_https_stream(download_url, timeout=25.0)
-        total = int(resp.getheader("Content-Length") or expected_size or 0)
-        hasher = hashlib.sha256()
-        downloaded = 0
-        first_bytes = b""
+        # Up to 5 automatic byte-range resume attempts if Wi-Fi/ISP stalls or resets mid-download!
+        for resume_try in range(5):
+            conn = None
+            resp = None
+            try:
+                if resume_try > 0:
+                    time.sleep(0.5 * resume_try)
+                conn, resp = _open_ipv4_https_stream(download_url, start_byte=downloaded, timeout=35.0)
+                if resp.status == 200 and downloaded > 0:
+                    # Server ignored Range header; restart file from byte 0 cleanly
+                    downloaded = 0
+                    tmp_dl.unlink(missing_ok=True)
+                cl = int(resp.getheader("Content-Length") or 0)
+                if resp.status == 200 and cl > 0:
+                    total = cl
+                elif resp.status == 206 and cl > 0 and total == 0:
+                    total = downloaded + cl
 
-        with open(tmp_dl, "wb") as f:
-            while True:
-                chunk = resp.read(65536)
-                if not chunk:
+                mode = "ab" if (resp.status == 206 and downloaded > 0) else "wb"
+                with open(tmp_dl, mode) as f:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        downloaded += len(chunk)
+                        if progress_cb:
+                            progress_cb(downloaded, total)
+
+                if total == 0 or downloaded >= total:
                     break
-                if len(first_bytes) < 2:
-                    first_bytes += chunk[:2]
-                f.write(chunk)
-                hasher.update(chunk)
-                downloaded += len(chunk)
-                if progress_cb:
-                    progress_cb(downloaded, total)
+            except Exception as e:
+                last_err = e
+                continue
+            finally:
+                try:
+                    if resp:
+                        resp.close()
+                    if conn:
+                        conn.close()
+                except Exception:
+                    pass
 
-        if downloaded < 4_000_000 or first_bytes[:2] != b"MZ":
+        if not tmp_dl.exists() or (expected_size > 0 and downloaded != expected_size):
+            tmp_dl.unlink(missing_ok=True)
+            if last_err:
+                return (False, f"שגיאת רשת בהורדת העדכון: {last_err}", None)
+            return (False, f"ההורדה נקטעה באמצע ({downloaded:,} מתוך {expected_size:,} בתים)", None)
+
+        raw_data = tmp_dl.read_bytes()
+        if len(raw_data) < 4_000_000 or raw_data[:2] != b"MZ":
             tmp_dl.unlink(missing_ok=True)
             return (False, "הקובץ שירד אינו קובץ תוכנה תקין של Windows (PE MZ)", None)
 
-        if expected_size > 0 and downloaded != expected_size:
-            tmp_dl.unlink(missing_ok=True)
-            return (False, f"ההורדה נקטעה באמצע ({downloaded:,} מתוך {expected_size:,} בתים)", None)
-
         if expected_sha256:
-            actual_sha = hasher.hexdigest().lower()
+            actual_sha = hashlib.sha256(raw_data).hexdigest().lower()
             if actual_sha != expected_sha256.lower():
                 tmp_dl.unlink(missing_ok=True)
                 return (False, "חתימת האבטחה (SHA-256) של העדכון לא תאמה — העדכון בוטל להגנת הקובץ", None)
@@ -304,18 +393,16 @@ def download_and_stage_exe_update(
     except Exception as e:
         tmp_dl.unlink(missing_ok=True)
         return (False, f"שגיאה בהורדת העדכון: {e}", None)
-    finally:
-        try:
-            if resp:
-                resp.close()
-            if conn:
-                conn.close()
-        except Exception:
-            pass
 
 
 def spawn_windows_self_replace_and_relaunch(target_exe: Path, staged_exe: Path, relaunch: bool = True):
-    """Spawn a detached UTF-8-BOM PowerShell helper to replace target_exe after exit and relaunch it."""
+    """
+    Spawn a detached UTF-8-BOM PowerShell helper that:
+      1. Waits briefly for HTTP response delivery,
+      2. Terminates ALL running processes of $TargetExe (both PyInstaller bootloader parent + child + any zombie windows),
+      3. Replaces $TargetExe with $NewExe (falling back to NTFS rename-aside if an antivirus scanner holds a handle),
+      4. Relaunches the updated $TargetExe!
+    """
     ps1_path = Path(tempfile.gettempdir()) / f"rav_amitai_self_update_{os.getpid()}.ps1"
     relaunch_line = "if (Test-Path -LiteralPath $TargetExe) { Start-Process -FilePath $TargetExe }" if relaunch else ""
     ps_script = f"""param(
@@ -323,15 +410,31 @@ def spawn_windows_self_replace_and_relaunch(target_exe: Path, staged_exe: Path, 
     [string]$TargetExe,
     [string]$NewExe
 )
-for ($i = 0; $i -lt 50; $i++) {{
-    if (-not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue)) {{ break }}
-    Start-Sleep -Milliseconds 200
+Start-Sleep -Milliseconds 900
+Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -eq $OldPid -or $_.Path -eq $TargetExe }} | Stop-Process -Force -ErrorAction SilentlyContinue
+for ($i = 0; $i -lt 30; $i++) {{
+    $alive = Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -eq $OldPid -or $_.Path -eq $TargetExe }}
+    if (-not $alive) {{ break }}
+    $alive | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 250
 }}
+$swapped = $false
 for ($j = 0; $j -lt 25; $j++) {{
     try {{
         Move-Item -LiteralPath $NewExe -Destination $TargetExe -Force -ErrorAction Stop
+        $swapped = $true
         break
     }} catch {{
+        if ($j -ge 4 -and (Test-Path -LiteralPath $TargetExe)) {{
+            try {{
+                $bak = Join-Path (Split-Path -Parent $TargetExe) ("._old_app_" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + ".tmp")
+                Move-Item -LiteralPath $TargetExe -Destination $bak -Force -ErrorAction Stop
+                [System.IO.File]::SetAttributes($bak, [System.IO.FileAttributes]::Hidden)
+                Move-Item -LiteralPath $NewExe -Destination $TargetExe -Force -ErrorAction Stop
+                $swapped = $true
+                break
+            }} catch {{}}
+        }}
         Start-Sleep -Milliseconds 300
     }}
 }}

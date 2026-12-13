@@ -1685,6 +1685,16 @@ async function submitUserFeedback() {
 loadCatalog();
 loadDrives();
 setTimeout(checkAppVersionSilently, 900);
+
+// Keepalive heartbeat so closing the window with 'X' shuts down the background process cleanly (never leaves zombies!)
+function sendHeartbeat() {
+  fetch("/api/heartbeat?t=" + Date.now(), { cache: "no-store" }).catch(() => {});
+}
+sendHeartbeat();
+setInterval(sendHeartbeat, 4000);
+window.addEventListener("pagehide", () => {
+  try { navigator.sendBeacon("/api/window_closing", "{}"); } catch (e) {}
+});
 </script>
 </body>
 </html>
