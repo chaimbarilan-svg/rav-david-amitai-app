@@ -24,8 +24,28 @@ from mutagen.id3 import ID3, ID3NoHeaderError, TALB, TIT2, TRCK
 
 import self_updater
 
-_FAST_SSL = ssl._create_unverified_context()
+_VERIFIED_SSL = ssl.create_default_context()
 RAW_GH_HOST = "raw.githubusercontent.com"
+ALLOWED_ARCHIVE_EXTENSIONS = {".mp3", ".pdf", ".txt", ".html", ".csv", ".md", ".jpg", ".jpeg", ".png"}
+
+
+def _is_safe_archive_path(archive_root: Path, candidate: Path, allow_dir: bool = False) -> bool:
+    """Block any '..' path traversal outside archive_root AND protect _bin executables from remote modification."""
+    try:
+        root_res = archive_root.resolve()
+        cand_res = candidate.resolve()
+        if cand_res == root_res:
+            return allow_dir
+        if not cand_res.is_relative_to(root_res):
+            return False
+        rel_parts = cand_res.relative_to(root_res).parts
+        if any(pt.lower() == "_bin" or pt.startswith(".") for pt in rel_parts):
+            return False
+        if not allow_dir and candidate.suffix.lower() not in ALLOWED_ARCHIVE_EXTENSIONS:
+            return False
+        return True
+    except Exception:
+        return False
 
 
 def _normalize_gdrive_url(url: str) -> str:
@@ -265,17 +285,20 @@ def apply_single_patch(
             url = (patch.get("url") or "").strip()
             dest_rel = (patch.get("dest_folder") or "").strip("/\\")
             fname = (patch.get("filename") or "").strip()
-            if not url or not fname:
-                return ("חסר קישור או שם קובץ בפקודת add_file", desc)
+            if not url or not fname or not url.startswith("https://"):
+                return ("חסר קישור HTTPS תקין או שם קובץ בפקודת add_file", desc)
             fname = re.sub(r'[\\/:*?<>|]', " - ", fname)
+            dest_dir = archive_root / Path(dest_rel) if dest_rel else archive_root
+            out_file = dest_dir / fname
+            if not _is_safe_archive_path(archive_root, out_file, allow_dir=False):
+                return ("נתיב יעד או סוג קובץ חסומים מטעמי אבטחה", fname)
             if status_cb:
                 status_cb(f"📄 מוריד קובץ מ-GitHub: {fname}")
             st, raw = _https_get_bytes(url, timeout=45.0)
             if st != 200 or len(raw) < 32:
                 return (f"הורדת הקובץ נכשלה (HTTP {st})", fname)
-            dest_dir = archive_root / Path(dest_rel) if dest_rel else archive_root
             dest_dir.mkdir(parents=True, exist_ok=True)
-            (dest_dir / fname).write_bytes(raw)
+            out_file.write_bytes(raw)
             updater_mod.mark_patch_applied(archive_root, pid)
             return ("ok", fname)
 
@@ -318,6 +341,8 @@ def apply_single_patch(
                 final_stem = clean_body
 
             dst_p = dst_dir / f"{final_stem}{ext}"
+            if not _is_safe_archive_path(archive_root, src_p) or not _is_safe_archive_path(archive_root, dst_p):
+                return ("נתיב הקובץ חסום מטעמי אבטחה", desc)
             if dst_p != src_p:
                 shutil.move(str(src_p), str(dst_p))
 
@@ -344,6 +369,8 @@ def apply_single_patch(
                 status_cb(f"🗑️ מסיר קובץ: {desc}")
             src_p = _find_matching_file(archive_root, patch.get("match_file") or "", patch.get("folder_hint") or "")
             if src_p and src_p.exists():
+                if not _is_safe_archive_path(archive_root, src_p):
+                    return ("מחיקת נתיב זה חסומה מטעמי אבטחה", desc)
                 parent_d = src_p.parent
                 is_mp3 = src_p.suffix.lower() == ".mp3"
                 src_p.unlink(missing_ok=True)
@@ -359,6 +386,8 @@ def apply_single_patch(
                 return ("חסר נתיב בפקודת rename_folder", desc)
             old_d = archive_root / Path(old_rel)
             new_d = archive_root / Path(new_rel)
+            if not _is_safe_archive_path(archive_root, old_d, allow_dir=True) or not _is_safe_archive_path(archive_root, new_d, allow_dir=True):
+                return ("שינוי שם תיקייה זו חסום מטעמי אבטחה", desc)
             if old_d.is_dir():
                 if new_d.exists():
                     for item_p in old_d.iterdir():

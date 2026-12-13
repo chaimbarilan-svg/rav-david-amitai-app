@@ -23,10 +23,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 DEFAULT_GITHUB_REPO = "chaimbarilan-svg/rav-david-amitai-app"
 
-_FAST_SSL = ssl._create_unverified_context()
+# Strict verified TLS context using Windows OS Trusted Root Certificate Store (blocks MitM attacks on public Wi-Fi!)
+_VERIFIED_SSL = ssl.create_default_context()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 CREATE_NEW_PROCESS_GROUP = 0x00000200 if os.name == "nt" else 0
 API_HEADERS = {
@@ -94,9 +95,9 @@ def _connect_ipv4_first_tls(host: str, port: int = 443, connect_timeout: float =
             try:
                 sock = socket.create_connection((ip, port), timeout=connect_timeout)
                 sock.settimeout(read_timeout)
-                ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
+                ssock = _VERIFIED_SSL.wrap_socket(sock, server_hostname=host)
                 ssock.settimeout(read_timeout)
-                conn = http.client.HTTPSConnection(host, port, timeout=read_timeout, context=_FAST_SSL)
+                conn = http.client.HTTPSConnection(host, port, timeout=read_timeout, context=_VERIFIED_SSL)
                 conn.sock = ssock
                 return conn
             except Exception as e:
@@ -115,9 +116,9 @@ def _connect_ipv4_first_tls(host: str, port: int = 443, connect_timeout: float =
             try:
                 sock = socket.create_connection((inf[4][0], port), timeout=3.0)
                 sock.settimeout(read_timeout)
-                ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
+                ssock = _VERIFIED_SSL.wrap_socket(sock, server_hostname=host)
                 ssock.settimeout(read_timeout)
-                conn = http.client.HTTPSConnection(host, port, timeout=read_timeout, context=_FAST_SSL)
+                conn = http.client.HTTPSConnection(host, port, timeout=read_timeout, context=_VERIFIED_SSL)
                 conn.sock = ssock
                 return conn
             except Exception as e:
@@ -215,10 +216,18 @@ def check_github_app_update(archive_root: Path) -> dict:
             }
 
         dl_url = exe_asset.get("browser_download_url") or ""
+        # Enforce strict HTTPS GitHub domain origin for release binary downloads
+        allowed_prefixes = (
+            f"https://github.com/{repo}/releases/download/",
+            "https://objects.githubusercontent.com/",
+            "https://release-assets.githubusercontent.com/",
+        )
+        if dl_url and not dl_url.startswith(allowed_prefixes):
+            return {**base_info, "ok": False, "error": "מקור ההורדה אינו שרת GitHub הרשמי"}
         sz = int(exe_asset.get("size") or 0)
         digest = (exe_asset.get("digest") or "").strip()
         sha256 = digest.split("sha256:", 1)[1].strip().lower() if digest.startswith("sha256:") else ""
-        has_upd = bool(dl_url) and (parse_semver(remote_ver) > parse_semver(APP_VERSION))
+        has_upd = bool(dl_url) and bool(sha256) and (parse_semver(remote_ver) > parse_semver(APP_VERSION))
 
         return {
             "ok": True,
@@ -559,13 +568,17 @@ def spawn_windows_self_replace_and_relaunch(target_exe: Path, staged_exe: Path, 
                 close_fds=True,
             )
         if bak_path.exists():
+            # Pass path via environment variable (zero PowerShell string interpolation / apostrophe injection risk!)
+            clean_env = dict(os.environ)
+            clean_env["RAV_CLEAN_BAK"] = str(bak_path)
             clean_cmd = [
                 "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
-                f"Start-Sleep -Seconds 4; Remove-Item -LiteralPath '{bak_path}' -Force -ErrorAction SilentlyContinue"
+                "Start-Sleep -Seconds 4; if ($env:RAV_CLEAN_BAK) { Remove-Item -LiteralPath $env:RAV_CLEAN_BAK -Force -ErrorAction SilentlyContinue }"
             ]
             try:
                 subprocess.Popen(
                     clean_cmd,
+                    env=clean_env,
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
                     close_fds=True,

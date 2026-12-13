@@ -3,9 +3,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-base = Path(r"C:\Users\User\.gemini\antigravity\scratch\rav-david-amitai-archive")
-app_dir = base / "portable_transfer_app"
-out_root = Path(r"C:\Users\User\Downloads\כל שיעורי הרב דוד אמיתי")
+app_dir = Path(__file__).resolve().parent
+base = app_dir.parent
+out_root = Path.home() / "Downloads" / "כל שיעורי הרב דוד אמיתי"
 
 from PIL import Image
 
