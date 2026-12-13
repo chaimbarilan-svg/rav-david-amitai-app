@@ -1353,66 +1353,93 @@ document.getElementById("btnStart").onclick = async () => {
   pollStatus();
 };
 
+let _modalBtnsMode = "";
+let _pollInFlight = false;
+let _hadActiveJobs = false;
+
 async function pollStatus() {
+  if (_pollInFlight) return;
+  _pollInFlight = true;
   clearTimeout(pollTimer);
-  const q = ACTIVE_MODAL_JOB_ID ? `?job_id=${encodeURIComponent(ACTIVE_MODAL_JOB_ID)}&t=${Date.now()}` : `?t=${Date.now()}`;
-  const res = await fetch("/api/status" + q, { cache: "no-store" });
-  const data = await res.json();
-  const jobs = data.jobs || [];
-  renderJobsDock(jobs);
+  let keepPolling = _hadActiveJobs;
+  try {
+    const q = ACTIVE_MODAL_JOB_ID ? `?job_id=${encodeURIComponent(ACTIVE_MODAL_JOB_ID)}&t=${Date.now()}` : `?t=${Date.now()}`;
+    const res = await fetch("/api/status" + q, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const jobs = data.jobs || [];
+    renderJobsDock(jobs);
 
-  const st = (ACTIVE_MODAL_JOB_ID ? jobs.find(j => j.id === ACTIVE_MODAL_JOB_ID) : null) || data;
-  const modalOpen = document.getElementById("progOverlay").classList.contains("show");
+    const st = (ACTIVE_MODAL_JOB_ID ? jobs.find(j => j.id === ACTIVE_MODAL_JOB_ID) : null) || data;
+    const modalOpen = document.getElementById("progOverlay").classList.contains("show");
 
-  if (modalOpen && st && st.id) {
-    const pct = st.total > 0 ? Math.min(100, Math.round((st.done / st.total) * 100)) : 0;
-    document.getElementById("progBar").style.width = pct + "%";
-    document.getElementById("progStats").textContent = `${st.done.toLocaleString()} מתוך ${st.total.toLocaleString()} (${pct}%)` + (st.skipped ? ` • דולגו: ${st.skipped}` : "");
-    document.getElementById("progCur").textContent = st.current_file || "";
+    if (modalOpen && st && st.id) {
+      const pct = st.total > 0 ? Math.min(100, Math.round((st.done / st.total) * 100)) : 0;
+      document.getElementById("progBar").style.width = pct + "%";
+      document.getElementById("progStats").textContent = `${st.done.toLocaleString()} מתוך ${st.total.toLocaleString()} (${pct}%)` + (st.skipped ? ` • דולגו: ${st.skipped}` : "");
+      document.getElementById("progCur").textContent = st.current_file || "";
 
-    if (st.running) {
-      document.getElementById("modalTitle").textContent = "מעביר שיעורים לכונן...";
-      document.getElementById("modalSub").textContent = `יעד: ${st.target_dir || ""} — ניתן ללחוץ "המשך ברקע" כדי להפעיל העתקה נוספת במקביל.`;
-      document.getElementById("modalBtns").innerHTML = `
-        <button class="btn-secondary" id="btnBgTransfer">⬇ המשך ברקע (להעתקה נוספת במקביל)</button>
-        <button class="btn-danger" id="btnCancelJob">עצור העברה</button>
-      `;
-      document.getElementById("btnBgTransfer").onclick = () => {
-        document.getElementById("progOverlay").classList.remove("show");
-      };
-      document.getElementById("btnCancelJob").onclick = () => cancelOneJob(st.id);
-    } else {
-      if (st.cancelled) {
-        document.getElementById("modalTitle").textContent = "ההעברה נעצרה לבקשתך";
-        document.getElementById("modalSub").textContent = `הועברו ${st.ok} קבצים לפני העצירה.`;
+      if (st.running) {
+        document.getElementById("modalTitle").textContent = "מעביר שיעורים לכונן...";
+        document.getElementById("modalSub").textContent = `יעד: ${st.target_dir || ""} — ניתן ללחוץ "המשך ברקע" כדי להפעיל העתקה נוספת במקביל.`;
+        if (_modalBtnsMode !== "running:" + st.id) {
+          _modalBtnsMode = "running:" + st.id;
+          document.getElementById("modalBtns").innerHTML = `
+            <button class="btn-secondary" id="btnBgTransfer">⬇ המשך ברקע (להעתקה נוספת במקביל)</button>
+            <button class="btn-danger" id="btnCancelJob">עצור העברה</button>
+          `;
+          document.getElementById("btnBgTransfer").onclick = () => {
+            document.getElementById("progOverlay").classList.remove("show");
+          };
+          document.getElementById("btnCancelJob").onclick = () => cancelOneJob(st.id);
+        }
       } else {
-        document.getElementById("modalTitle").textContent = "✅ ההעברה הושלמה בהצלחה!";
-        document.getElementById("modalSub").textContent =
-          `הועברו ${st.ok.toLocaleString()} קבצים` +
-          (st.skipped ? ` (${st.skipped} כבר היו קיימים)` : "") +
-          (st.sheets_copied ? ` + ${st.sheets_copied} דפי מקורות` : "") +
-          (st.icons_copied ? ` + ${st.icons_copied} סמלי תיקיות` : "") +
-          (st.shortcuts_created ? ` + ${st.shortcuts_created} קיצורי דרך` : "") +
-          (st.app_copied ? ` + התוכנה הניידת והקטלוג המלא` : "") +
-          (st.failed ? ` • שגיאות: ${st.failed}` : "") +
-          `. כעת ניתן לנתק את הנגן בבטחה.`;
+        if (st.cancelled) {
+          document.getElementById("modalTitle").textContent = "ההעברה נעצרה לבקשתך";
+          document.getElementById("modalSub").textContent = `הועברו ${st.ok} קבצים לפני העצירה.`;
+        } else {
+          document.getElementById("modalTitle").textContent = "✅ ההעברה הושלמה בהצלחה!";
+          document.getElementById("modalSub").textContent =
+            `הועברו ${st.ok.toLocaleString()} קבצים` +
+            (st.skipped ? ` (${st.skipped} כבר היו קיימים)` : "") +
+            (st.sheets_copied ? ` + ${st.sheets_copied} דפי מקורות` : "") +
+            (st.icons_copied ? ` + ${st.icons_copied} סמלי תיקיות` : "") +
+            (st.shortcuts_created ? ` + ${st.shortcuts_created} קיצורי דרך` : "") +
+            (st.app_copied ? ` + התוכנה הניידת והקטלוג המלא` : "") +
+            (st.failed ? ` • שגיאות: ${st.failed}` : "") +
+            `. כעת ניתן לנתק את הנגן בבטחה.`;
+        }
+        if (_modalBtnsMode !== "done:" + st.id) {
+          _modalBtnsMode = "done:" + st.id;
+          document.getElementById("modalBtns").innerHTML = `
+            <button class="btn-secondary" id="btnOpenTarget">📂 פתח את תיקיית היעד</button>
+            <button class="btn-start" style="padding:10px 24px;font-size:15px;" id="btnCloseModal">סיום</button>
+          `;
+          document.getElementById("btnOpenTarget").onclick = () => openJobTarget(st.id);
+          document.getElementById("btnCloseModal").onclick = () => {
+            document.getElementById("progOverlay").classList.remove("show");
+            loadDrives();
+          };
+        }
       }
-      document.getElementById("modalBtns").innerHTML = `
-        <button class="btn-secondary" id="btnOpenTarget">📂 פתח את תיקיית היעד</button>
-        <button class="btn-start" style="padding:10px 24px;font-size:15px;" id="btnCloseModal">סיום</button>
-      `;
-      document.getElementById("btnOpenTarget").onclick = () => openJobTarget(st.id);
-      document.getElementById("btnCloseModal").onclick = () => {
-        document.getElementById("progOverlay").classList.remove("show");
-        loadDrives();
-      };
+    }
+
+    keepPolling = (data.active_count > 0) || Boolean(st && st.running);
+    _hadActiveJobs = keepPolling;
+  } catch (e) {
+    // Never let a single transient fetch error kill the progress polling loop!
+    keepPolling = true;
+  } finally {
+    _pollInFlight = false;
+    if (keepPolling) {
+      pollTimer = setTimeout(pollStatus, 500);
     }
   }
-
-  if (data.active_count > 0 || (st && st.running)) {
-    pollTimer = setTimeout(pollStatus, 500);
-  }
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pollStatus();
+});
 
 document.getElementById("btnShutdown").onclick = async () => {
   try { await fetch("/api/shutdown", { method: "POST" }); } catch (e) {}
