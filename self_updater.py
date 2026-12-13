@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 DEFAULT_GITHUB_REPO = "chaimbarilan-svg/rav-david-amitai-app"
 
 _FAST_SSL = ssl._create_unverified_context()

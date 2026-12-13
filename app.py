@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from mutagen.id3 import ID3, ID3NoHeaderError
+import feedback
 import self_updater
 import updater
 
@@ -799,6 +800,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 })
             threading.Thread(target=run_app_self_update, args=(payload,), daemon=True).start()
             self._send_json({"ok": True})
+        elif path == "/api/send_feedback":
+            tot = int(payload.get("total_files") or 0)
+            res = feedback.send_user_feedback(payload, ARCHIVE_ROOT, total_files=tot)
+            self._send_json(res, 200 if res.get("ok") else 400)
         elif path == "/api/shutdown":
             self._send_json({"ok": True})
             threading.Thread(target=lambda: (time.sleep(0.3), SERVER_REF["httpd"].shutdown()), daemon=True).start()
