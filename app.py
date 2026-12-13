@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from mutagen.id3 import ID3, ID3NoHeaderError
+import archive_extras
 import feedback
 import remote_patches
 import self_updater
@@ -409,7 +410,12 @@ def copy_related_sheets(selected_rels: list[str], target_base: Path, inc_txt: bo
 
 
 def copy_portable_app_self(target_base: Path) -> bool:
-    """Copy the running portable EXE + its _bin folder (ffmpeg, yt-dlp, synced_ids) to target_base."""
+    """
+    Copy the COMPLETE portable app & archive experience to target_base:
+      - Portable EXE
+      - 00 - קטלוג מלא וחיפוש מהיר (_bin tools, theme visuals, freshly built HTML/CSV catalog)
+      - 13 - דפי מקורות (central PDF + TXT library)
+    """
     try:
         copied_any = False
         if getattr(sys, "frozen", False):
@@ -417,21 +423,26 @@ def copy_portable_app_self(target_base: Path) -> bool:
             shutil.copy2(str(exe_src), str(target_base / exe_src.name))
             copied_any = True
         else:
-            # Dev fallback: copy the built EXE from archive root if present
             for cand in ARCHIVE_ROOT.glob("*.exe"):
                 shutil.copy2(str(cand), str(target_base / cand.name))
                 copied_any = True
                 break
+
+        cat_dst = target_base / archive_extras.CATALOG_DIR_NAME
+        cat_dst.mkdir(parents=True, exist_ok=True)
         bdir = find_bin_dir(ARCHIVE_ROOT)
         if bdir and bdir.is_dir():
-            dst_bin = target_base / "_bin"
+            dst_bin = cat_dst / "_bin"
             dst_bin.mkdir(parents=True, exist_ok=True)
             for f in bdir.iterdir():
                 if f.is_file():
                     shutil.copy2(str(f), str(dst_bin / f.name))
-            # Hide _bin on Windows so the target USB stays super tidy!
             if os.name == "nt":
-                subprocess.run(["attrib", "+H", str(dst_bin)], capture_output=True, creationflags=CREATE_NO_WINDOW)
+                archive_extras._set_win_attrs(dst_bin, archive_extras.FILE_ATTRIBUTE_HIDDEN)
+
+        archive_extras.copy_full_catalog_visuals(ARCHIVE_ROOT, target_base)
+        archive_extras.copy_central_source_sheets(ARCHIVE_ROOT, target_base, inc_txt=True, inc_pdf=True)
+        archive_extras.rebuild_destination_catalog_files(target_base)
         return copied_any
     except Exception:
         return False
@@ -449,10 +460,12 @@ def run_transfer_job(payload: dict):
 
     speed = float(payload.get("speed") or 1.0)
     bitrate = str(payload.get("bitrate") or "original")
-    inc_txt = bool(payload.get("include_txt"))
-    inc_pdf = bool(payload.get("include_pdf"))
-    skip_existing = bool(payload.get("skip_existing", True))
     copy_self = bool(payload.get("copy_self", False))
+    inc_txt = True if copy_self else bool(payload.get("include_txt"))
+    inc_pdf = True if copy_self else bool(payload.get("include_pdf"))
+    inc_icons = True if copy_self else bool(payload.get("include_icons", True))
+    inc_shortcuts = True if copy_self else bool(payload.get("include_shortcuts", True))
+    skip_existing = bool(payload.get("skip_existing", True))
 
     job_cancel.clear()
     with job_lock:
@@ -465,6 +478,8 @@ def run_transfer_job(payload: dict):
             "skipped": 0,
             "failed": 0,
             "sheets_copied": 0,
+            "icons_copied": 0,
+            "shortcuts_created": 0,
             "app_copied": False,
             "current_file": "מתחיל העברה...",
             "target_dir": str(target_base),
@@ -494,16 +509,28 @@ def run_transfer_job(payload: dict):
                 job_state["current_file"] = fname
 
     sheets_n = 0
+    icons_n = 0
+    shortcuts_n = 0
     app_ok = False
     if not job_cancel.is_set():
         sheets_n = copy_related_sheets(files, target_base, inc_txt, inc_pdf)
         if copy_self:
             with job_lock:
-                job_state["current_file"] = "מעתיק גם את התוכנה הניידת לכונן היעד..."
+                job_state["current_file"] = "מעתיק את התוכנה הניידת, קטלוג החיפוש ודפי המקורות..."
             app_ok = copy_portable_app_self(target_base)
+        if inc_shortcuts:
+            with job_lock:
+                job_state["current_file"] = "יוצר תיקיות קיצורי דרך לשיעורים קשורים..."
+            shortcuts_n = archive_extras.build_destination_cross_shortcuts(target_base)
+        if inc_icons:
+            with job_lock:
+                job_state["current_file"] = "מעתיק ומפעיל תמונות וסמלי תיקיות מעוצבים..."
+            icons_n = archive_extras.copy_folder_icons(ARCHIVE_ROOT, target_base)
 
     with job_lock:
         job_state["sheets_copied"] = sheets_n
+        job_state["icons_copied"] = icons_n
+        job_state["shortcuts_created"] = shortcuts_n
         job_state["app_copied"] = app_ok
         job_state["running"] = False
         job_state["current_file"] = ""

@@ -579,6 +579,8 @@
     <div class="sheets-opt">
       <label><input type="checkbox" id="chkTxt" checked /> 📄 העבר גם דפי מקורות לקריאה בנוקיה (TXT)</label>
       <label><input type="checkbox" id="chkPdf" /> 📑 העבר גם דפי מקורות מקוריים (PDF)</label>
+      <label><input type="checkbox" id="chkIcons" checked /> 🖼️ העבר תמונות וסמלי תיקיות מעוצבים</label>
+      <label><input type="checkbox" id="chkShortcuts" checked /> 🔗 צור תיקיות קיצורי דרך לשיעורים קשורים (רק לקבצים שמועתקים)</label>
     </div>
   </section>
 
@@ -672,7 +674,7 @@
       </label>
       <label style="color:var(--navy);font-weight:600;">
         <input type="checkbox" id="chkCopySelf" />
-        💾 העתק גם את התוכנה הניידת לכונן היעד (כדי שיוכלו להמשיך להעתיק ולהתעדכן ממנו — ~132 MB)
+        💾 העתק את כל חבילת התוכנה והמאגר המלאה (תוכנה ניידת + קטלוג חיפוש אינטראקטיבי + אייקוני תיקיות + קיצורי דרך + דפי מקורות — ~180 MB)
       </label>
     </div>
   </section>
@@ -999,7 +1001,7 @@ function updateSummary() {
   const origBytes = files.reduce((a, f) => a + f.bytes, 0);
   const totalDur = files.reduce((a, f) => a + f.dur, 0);
   const adjDur = totalDur / Math.max(0.25, selectedSpeed);
-  const estBytes = estimateOutputBytes(origBytes) + (document.getElementById("chkCopySelf")?.checked ? 132 * 1024 * 1024 : 0);
+  const estBytes = estimateOutputBytes(origBytes) + (document.getElementById("chkCopySelf")?.checked ? 180 * 1024 * 1024 : 0);
   const estSec = estimateSeconds(totalDur, origBytes);
 
   // Update live speed-adjusted size pill on EVERY quality card!
@@ -1159,7 +1161,15 @@ document.getElementById("btnBrowseFolder").onclick = async () => {
   }
 };
 
-document.getElementById("chkCopySelf").onchange = updateSummary;
+document.getElementById("chkCopySelf").onchange = () => {
+  if (document.getElementById("chkCopySelf").checked) {
+    document.getElementById("chkIcons").checked = true;
+    document.getElementById("chkShortcuts").checked = true;
+    document.getElementById("chkTxt").checked = true;
+    document.getElementById("chkPdf").checked = true;
+  }
+  updateSummary();
+};
 
 // Start transfer
 document.getElementById("btnStart").onclick = async () => {
@@ -1173,6 +1183,8 @@ document.getElementById("btnStart").onclick = async () => {
     bitrate: selectedBitrate,
     include_txt: document.getElementById("chkTxt").checked,
     include_pdf: document.getElementById("chkPdf").checked,
+    include_icons: document.getElementById("chkIcons").checked,
+    include_shortcuts: document.getElementById("chkShortcuts").checked,
     skip_existing: document.getElementById("chkSkipExisting").checked,
     copy_self: document.getElementById("chkCopySelf").checked,
   };
@@ -1212,7 +1224,9 @@ async function pollStatus() {
         `הועברו ${st.ok.toLocaleString()} קבצים` +
         (st.skipped ? ` (${st.skipped} כבר היו קיימים)` : "") +
         (st.sheets_copied ? ` + ${st.sheets_copied} דפי מקורות` : "") +
-        (st.app_copied ? ` + התוכנה הניידת` : "") +
+        (st.icons_copied ? ` + ${st.icons_copied} סמלי תיקיות` : "") +
+        (st.shortcuts_created ? ` + ${st.shortcuts_created} קיצורי דרך` : "") +
+        (st.app_copied ? ` + התוכנה הניידת והקטלוג המלא` : "") +
         (st.failed ? ` • שגיאות: ${st.failed}` : "") +
         `. כעת ניתן לנתק את הנגן בבטחה.`;
     }
