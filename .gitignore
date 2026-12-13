@@ -1,0 +1,13 @@
+build/
+dist/
+__pycache__/
+*.pyc
+*.pyo
+*.spec
+avatar.jpg
+avatar_300.jpg
+_test_*.py
+_diag_*.py
+_verify_*.py
+_clean_*.py
+_check_*.py
