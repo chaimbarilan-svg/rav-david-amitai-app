@@ -259,22 +259,18 @@ def build_catalog_payload() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Parallel Conversion & Transfer Engine
+# Parallel Conversion & Multi-Job Concurrent Transfer Engine
 # ---------------------------------------------------------------------------
 job_lock = threading.Lock()
-job_cancel = threading.Event()
-job_state = {
-    "running": False,
-    "cancelled": False,
-    "total": 0,
-    "done": 0,
-    "ok": 0,
-    "skipped": 0,
-    "failed": 0,
-    "sheets_copied": 0,
-    "current_file": "",
-    "target_dir": "",
-}
+TRANSFER_JOBS: dict[str, dict] = {}
+JOB_CANCEL_EVENTS: dict[str, threading.Event] = {}
+LATEST_JOB_ID: str = ""
+
+
+def _snapshot_jobs_unlocked() -> list[dict]:
+    items = [dict(j) for j in TRANSFER_JOBS.values()]
+    items.sort(key=lambda x: x.get("started_at", 0), reverse=True)
+    return items
 
 
 def copy_id3_tags(src_mp3: Path, dst_mp3: Path):
@@ -310,8 +306,9 @@ def process_one_file(
     speed: float,
     bitrate: str,
     skip_existing: bool,
+    cancel_ev: threading.Event,
 ) -> tuple[str, str]:
-    if job_cancel.is_set():
+    if cancel_ev.is_set():
         return ("cancelled", rel_path)
 
     src = (ARCHIVE_ROOT / rel_path).resolve()
@@ -448,14 +445,18 @@ def copy_portable_app_self(target_base: Path) -> bool:
         return False
 
 
-def run_transfer_job(payload: dict):
-    files = payload.get("files") or []
+def _resolve_target_base(payload: dict) -> Path:
     dest_root = Path(payload["dest_root"]).resolve()
     raw_dest_name = (payload.get("dest_folder_name") or "שיעורי הרב דוד אמיתי").strip()
     dest_name = re.sub(r'[\\/:*?"<>|]+', " - ", raw_dest_name).replace("..", "").strip(" .")
     target_base = (dest_root / dest_name).resolve() if dest_name else dest_root
     if not target_base.is_relative_to(dest_root):
         target_base = dest_root
+    return target_base
+
+
+def run_transfer_job(job_id: str, payload: dict, target_base: Path, cancel_ev: threading.Event):
+    files = payload.get("files") or []
     target_base.mkdir(parents=True, exist_ok=True)
 
     speed = float(payload.get("speed") or 1.0)
@@ -467,73 +468,67 @@ def run_transfer_job(payload: dict):
     inc_shortcuts = True if copy_self else bool(payload.get("include_shortcuts", True))
     skip_existing = bool(payload.get("skip_existing", True))
 
-    job_cancel.clear()
-    with job_lock:
-        job_state.update({
-            "running": True,
-            "cancelled": False,
-            "total": len(files),
-            "done": 0,
-            "ok": 0,
-            "skipped": 0,
-            "failed": 0,
-            "sheets_copied": 0,
-            "icons_copied": 0,
-            "shortcuts_created": 0,
-            "app_copied": False,
-            "current_file": "מתחיל העברה...",
-            "target_dir": str(target_base),
-        })
+    def _upd(**kw):
+        with job_lock:
+            j = TRANSFER_JOBS.get(job_id)
+            if j is not None:
+                j.update(kw)
 
-    workers = 2 if (bitrate == "original" and abs(speed - 1.0) < 0.01) else min(6, max(2, os.cpu_count() or 4))
+    try:
+        workers = 2 if (bitrate == "original" and abs(speed - 1.0) < 0.01) else min(4, max(2, (os.cpu_count() or 4) // 2))
 
-    with ThreadPoolExecutor(max_workers=workers) as ex:
-        futs = [
-            ex.submit(process_one_file, rel, target_base, speed, bitrate, skip_existing)
-            for rel in files
-        ]
-        for fut in as_completed(futs):
-            status, fname = fut.result()
-            with job_lock:
-                if status == "ok":
-                    job_state["ok"] += 1
-                    job_state["done"] += 1
-                elif status == "skipped":
-                    job_state["skipped"] += 1
-                    job_state["done"] += 1
-                elif status == "cancelled":
-                    job_state["cancelled"] = True
-                else:
-                    job_state["failed"] += 1
-                    job_state["done"] += 1
-                job_state["current_file"] = fname
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = [
+                ex.submit(process_one_file, rel, target_base, speed, bitrate, skip_existing, cancel_ev)
+                for rel in files
+            ]
+            for fut in as_completed(futs):
+                status, fname = fut.result()
+                with job_lock:
+                    j = TRANSFER_JOBS.get(job_id)
+                    if j is None:
+                        continue
+                    if status == "ok":
+                        j["ok"] += 1
+                        j["done"] += 1
+                    elif status == "skipped":
+                        j["skipped"] += 1
+                        j["done"] += 1
+                    elif status == "cancelled":
+                        j["cancelled"] = True
+                    else:
+                        j["failed"] += 1
+                        j["done"] += 1
+                    j["current_file"] = fname
 
-    sheets_n = 0
-    icons_n = 0
-    shortcuts_n = 0
-    app_ok = False
-    if not job_cancel.is_set():
-        sheets_n = copy_related_sheets(files, target_base, inc_txt, inc_pdf)
-        if copy_self:
-            with job_lock:
-                job_state["current_file"] = "מעתיק את התוכנה הניידת, קטלוג החיפוש ודפי המקורות..."
-            app_ok = copy_portable_app_self(target_base)
-        if inc_shortcuts:
-            with job_lock:
-                job_state["current_file"] = "יוצר תיקיות קיצורי דרך לשיעורים קשורים..."
-            shortcuts_n = archive_extras.build_destination_cross_shortcuts(target_base)
-        if inc_icons:
-            with job_lock:
-                job_state["current_file"] = "מעתיק ומפעיל תמונות וסמלי תיקיות מעוצבים..."
-            icons_n = archive_extras.copy_folder_icons(ARCHIVE_ROOT, target_base)
+        sheets_n = 0
+        icons_n = 0
+        shortcuts_n = 0
+        app_ok = False
+        if not cancel_ev.is_set():
+            sheets_n = copy_related_sheets(files, target_base, inc_txt, inc_pdf)
+            if copy_self:
+                _upd(current_file="מעתיק את התוכנה הניידת, קטלוג החיפוש ודפי המקורות...")
+                app_ok = copy_portable_app_self(target_base)
+            if inc_shortcuts:
+                _upd(current_file="יוצר תיקיות קיצורי דרך לשיעורים קשורים...")
+                shortcuts_n = archive_extras.build_destination_cross_shortcuts(target_base)
+            if inc_icons:
+                _upd(current_file="מעתיק ומפעיל תמונות וסמלי תיקיות מעוצבים...")
+                icons_n = archive_extras.copy_folder_icons(ARCHIVE_ROOT, target_base)
+        else:
+            _upd(cancelled=True)
 
-    with job_lock:
-        job_state["sheets_copied"] = sheets_n
-        job_state["icons_copied"] = icons_n
-        job_state["shortcuts_created"] = shortcuts_n
-        job_state["app_copied"] = app_ok
-        job_state["running"] = False
-        job_state["current_file"] = ""
+        _upd(
+            sheets_copied=sheets_n,
+            icons_copied=icons_n,
+            shortcuts_created=shortcuts_n,
+            app_copied=app_ok,
+        )
+    except Exception as e:
+        _upd(error=str(e))
+    finally:
+        _upd(running=False, current_file="", finished_at=time.time())
 
 
 # ---------------------------------------------------------------------------
@@ -759,7 +754,7 @@ HEARTBEAT_STATE = {"seen_client": False, "last_ts": time.time()}
 
 def _has_active_work() -> bool:
     with job_lock:
-        if job_state["running"]:
+        if any(j.get("running") for j in TRANSFER_JOBS.values()):
             return True
     with upd_lock:
         if upd_state["running"]:
@@ -850,8 +845,30 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(browse_folder_dialog())
         elif path == "/api/status":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            req_jid = (qs.get("job_id") or [""])[0].strip()
             with job_lock:
-                self._send_json(dict(job_state))
+                jobs_list = _snapshot_jobs_unlocked()
+                primary = TRANSFER_JOBS.get(req_jid) if req_jid else TRANSFER_JOBS.get(LATEST_JOB_ID)
+                resp = dict(primary) if primary else {
+                    "id": "",
+                    "running": False,
+                    "cancelled": False,
+                    "total": 0,
+                    "done": 0,
+                    "ok": 0,
+                    "skipped": 0,
+                    "failed": 0,
+                    "sheets_copied": 0,
+                    "icons_copied": 0,
+                    "shortcuts_created": 0,
+                    "app_copied": False,
+                    "current_file": "",
+                    "target_dir": "",
+                }
+                resp["jobs"] = jobs_list
+                resp["active_count"] = sum(1 for j in jobs_list if j.get("running"))
+            self._send_json(resp)
         elif path == "/api/check_updates":
             self._send_json(updater.scan_for_new_shiurim(ARCHIVE_ROOT))
         elif path == "/api/scan_status":
@@ -892,18 +909,88 @@ class AppHandler(BaseHTTPRequestHandler):
             payload = {}
 
         if path == "/api/start":
+            global LATEST_JOB_ID
+            files = payload.get("files") or []
+            if not files or not payload.get("dest_root"):
+                self._send_json({"ok": False, "error": "missing_params"}, 400)
+                return
+            try:
+                target_base = _resolve_target_base(payload)
+            except Exception as e:
+                self._send_json({"ok": False, "error": f"bad_target:{e}"}, 400)
+                return
+            target_key = str(target_base).lower()
+            speed = float(payload.get("speed") or 1.0)
+            bitrate = str(payload.get("bitrate") or "original")
+            dest_label = (payload.get("dest_label") or str(target_base)).strip()
+            job_id = f"job_{int(time.time() * 1000)}_{secrets.token_hex(2)}"
+            cancel_ev = threading.Event()
+            # Synchronously register job with running=True BEFORE spawning thread (eliminates instant-finish race condition!)
             with job_lock:
-                if job_state["running"]:
-                    self._send_json({"ok": False, "error": "already_running"}, 409)
-                    return
-            threading.Thread(target=run_transfer_job, args=(payload,), daemon=True).start()
-            self._send_json({"ok": True})
+                for ex_j in TRANSFER_JOBS.values():
+                    if ex_j.get("running") and str(ex_j.get("target_dir", "")).lower() == target_key:
+                        self._send_json({
+                            "ok": False,
+                            "error": "same_target_running",
+                            "message": "כבר פועלת העתקה אל תיקיית היעד הזו. ניתן לבחור כונן או תיקייה אחרת להעתקה מקבילה.",
+                        }, 409)
+                        return
+                TRANSFER_JOBS[job_id] = {
+                    "id": job_id,
+                    "running": True,
+                    "cancelled": False,
+                    "total": len(files),
+                    "done": 0,
+                    "ok": 0,
+                    "skipped": 0,
+                    "failed": 0,
+                    "sheets_copied": 0,
+                    "icons_copied": 0,
+                    "shortcuts_created": 0,
+                    "app_copied": False,
+                    "current_file": "מתחיל העברה...",
+                    "target_dir": str(target_base),
+                    "dest_label": dest_label,
+                    "speed": speed,
+                    "bitrate": bitrate,
+                    "started_at": time.time(),
+                    "finished_at": 0.0,
+                    "error": "",
+                }
+                JOB_CANCEL_EVENTS[job_id] = cancel_ev
+                LATEST_JOB_ID = job_id
+            threading.Thread(
+                target=run_transfer_job,
+                args=(job_id, payload, target_base, cancel_ev),
+                daemon=True,
+            ).start()
+            self._send_json({"ok": True, "job_id": job_id, "target_dir": str(target_base)})
         elif path == "/api/cancel":
-            job_cancel.set()
+            req_jid = (payload.get("job_id") or "").strip()
+            with job_lock:
+                if req_jid and req_jid in JOB_CANCEL_EVENTS:
+                    JOB_CANCEL_EVENTS[req_jid].set()
+                    if req_jid in TRANSFER_JOBS:
+                        TRANSFER_JOBS[req_jid]["cancelled"] = True
+                else:
+                    for jid, ev in JOB_CANCEL_EVENTS.items():
+                        ev.set()
+                        if jid in TRANSFER_JOBS and TRANSFER_JOBS[jid].get("running"):
+                            TRANSFER_JOBS[jid]["cancelled"] = True
+            self._send_json({"ok": True})
+        elif path == "/api/dismiss_job":
+            req_jid = (payload.get("job_id") or "").strip()
+            with job_lock:
+                j = TRANSFER_JOBS.get(req_jid)
+                if j and not j.get("running"):
+                    TRANSFER_JOBS.pop(req_jid, None)
+                    JOB_CANCEL_EVENTS.pop(req_jid, None)
             self._send_json({"ok": True})
         elif path == "/api/open_target":
+            req_jid = (payload.get("job_id") or "").strip()
             with job_lock:
-                td = job_state.get("target_dir", "")
+                j = TRANSFER_JOBS.get(req_jid) if req_jid else TRANSFER_JOBS.get(LATEST_JOB_ID)
+                td = j.get("target_dir", "") if j else ""
             if td and os.path.isdir(td):
                 os.startfile(td)
             self._send_json({"ok": True})
