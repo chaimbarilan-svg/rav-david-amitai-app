@@ -28,6 +28,7 @@ DEFAULT_GITHUB_REPO = "chaimbarilan-svg/rav-david-amitai-app"
 
 _FAST_SSL = ssl._create_unverified_context()
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+CREATE_NEW_PROCESS_GROUP = 0x00000200 if os.name == "nt" else 0
 API_HEADERS = {
     "User-Agent": f"RavDavidAmitaiPortableApp/{APP_VERSION}",
     "Accept": "application/vnd.github+json",
@@ -521,12 +522,58 @@ def download_and_stage_exe_update(
 
 def spawn_windows_self_replace_and_relaunch(target_exe: Path, staged_exe: Path, relaunch: bool = True):
     """
-    Spawn a detached UTF-8-BOM PowerShell helper that:
-      1. Waits briefly for HTTP response delivery,
-      2. Terminates ALL running processes of $TargetExe (both PyInstaller bootloader parent + child + any zombie windows),
-      3. Replaces $TargetExe with $NewExe (falling back to NTFS rename-aside if an antivirus scanner holds a handle),
-      4. Relaunches the updated $TargetExe!
+    Atomically replace target_exe with staged_exe and relaunch:
+      1. Fast path (NTFS / exFAT): Direct in-process atomic rename (target_exe -> hidden ._old_app_*.tmp,
+         staged_exe -> target_exe) in 1ms, followed by spawning target_exe + background cleanup of ._old_app_*.tmp!
+      2. Fallback (FAT32 USB sticks where open .exe rename raises PermissionError): Spawn PowerShell with
+         CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP (NEVER DETACHED_PROCESS!) to swap after exit and relaunch.
     """
+    import ctypes
+    import time
+
+    swapped_in_process = False
+    bak_path = target_exe.with_name(f"._old_app_{int(time.time())}_{os.getpid()}.tmp")
+    try:
+        if target_exe.exists():
+            os.replace(str(target_exe), str(bak_path))
+            if os.name == "nt":
+                try:
+                    ctypes.windll.kernel32.SetFileAttributesW(str(bak_path), 0x02)  # FILE_ATTRIBUTE_HIDDEN
+                except Exception:
+                    pass
+        os.replace(str(staged_exe), str(target_exe))
+        swapped_in_process = True
+    except OSError:
+        if bak_path.exists() and not target_exe.exists():
+            try:
+                os.replace(str(bak_path), str(target_exe))
+            except OSError:
+                pass
+
+    if swapped_in_process:
+        if relaunch and target_exe.exists():
+            subprocess.Popen(
+                [str(target_exe)],
+                cwd=str(target_exe.parent),
+                creationflags=CREATE_NEW_PROCESS_GROUP,
+                close_fds=True,
+            )
+        if bak_path.exists():
+            clean_cmd = [
+                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                f"Start-Sleep -Seconds 4; Remove-Item -LiteralPath '{bak_path}' -Force -ErrorAction SilentlyContinue"
+            ]
+            try:
+                subprocess.Popen(
+                    clean_cmd,
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
+                    close_fds=True,
+                )
+            except Exception:
+                pass
+        return
+
     ps1_path = Path(tempfile.gettempdir()) / f"rav_amitai_self_update_{os.getpid()}.ps1"
     relaunch_line = "if (Test-Path -LiteralPath $TargetExe) { Start-Process -FilePath $TargetExe }" if relaunch else ""
     ps_script = f"""param(
@@ -534,7 +581,7 @@ def spawn_windows_self_replace_and_relaunch(target_exe: Path, staged_exe: Path, 
     [string]$TargetExe,
     [string]$NewExe
 )
-Start-Sleep -Milliseconds 900
+Start-Sleep -Milliseconds 1000
 Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -eq $OldPid -or $_.Path -eq $TargetExe }} | Stop-Process -Force -ErrorAction SilentlyContinue
 for ($i = 0; $i -lt 30; $i++) {{
     $alive = Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -eq $OldPid -or $_.Path -eq $TargetExe }}
@@ -542,23 +589,11 @@ for ($i = 0; $i -lt 30; $i++) {{
     $alive | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 250
 }}
-$swapped = $false
 for ($j = 0; $j -lt 25; $j++) {{
     try {{
         Move-Item -LiteralPath $NewExe -Destination $TargetExe -Force -ErrorAction Stop
-        $swapped = $true
         break
     }} catch {{
-        if ($j -ge 4 -and (Test-Path -LiteralPath $TargetExe)) {{
-            try {{
-                $bak = Join-Path (Split-Path -Parent $TargetExe) ("._old_app_" + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + ".tmp")
-                Move-Item -LiteralPath $TargetExe -Destination $bak -Force -ErrorAction Stop
-                [System.IO.File]::SetAttributes($bak, [System.IO.FileAttributes]::Hidden)
-                Move-Item -LiteralPath $NewExe -Destination $TargetExe -Force -ErrorAction Stop
-                $swapped = $true
-                break
-            }} catch {{}}
-        }}
         Start-Sleep -Milliseconds 300
     }}
 }}
@@ -569,7 +604,6 @@ Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction Silent
     cmd = [
         "powershell.exe",
         "-NoProfile",
-        "-WindowStyle", "Hidden",
         "-ExecutionPolicy", "Bypass",
         "-File", str(ps1_path),
         "-OldPid", str(os.getpid()),
@@ -581,6 +615,6 @@ Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction Silent
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        creationflags=CREATE_NO_WINDOW | getattr(subprocess, "DETACHED_PROCESS", 0),
+        creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )
