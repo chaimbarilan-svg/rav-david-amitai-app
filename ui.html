@@ -531,6 +531,7 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
       <button class="btn-exit" id="bgUpdPill" style="display:none;background:#15803d;color:#fff;border-color:#4ade80;font-weight:700;"></button>
       <button class="btn-exit" id="btnCheckUpdates" style="background:var(--gold);color:#14335c;border-color:var(--gold);font-weight:700;">✨ בדוק והורד שיעורים חדשים</button>
+      <button class="btn-exit" id="btnOpenFeedback" title="שליחת משוב, דיווח על טעות בקיטלוג או הצעה לשיפור">✉️ שליחת משוב</button>
       <button class="btn-exit" id="btnCheckAppVer" title="בדיקת עדכון גרסה לתוכנה מ-GitHub">🔄 גרסה v__APP_VERSION__</button>
       <button class="btn-exit" id="btnShutdown" title="סגור את התוכנה בצורה מסודרת">סגור תוכנה ✕</button>
     </div>
@@ -719,6 +720,53 @@
       <div class="prog-stats" id="appVerProgStats" style="text-align:center;"></div>
     </div>
     <div class="modal-btns" id="appVerBtns" style="justify-content:flex-end;"></div>
+  </div>
+</div>
+
+<!-- User Feedback Modal (Zero-Login -> GitHub Issues + Owner Email) -->
+<div class="overlay" id="fbOverlay">
+  <div class="modal" style="max-width:540px;text-align:right;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h2 style="margin:0;">✉️ שליחת משוב ודיווח למנהל המאגר</h2>
+      <button class="btn-secondary" id="btnCloseFb" style="padding:5px 11px;font-size:13px;">✕</button>
+    </div>
+    <p style="margin:0 0 12px;font-size:13.5px;color:var(--muted);">
+      מצאת טעות בשם שיעור או בקיטלוג? חסר שיעור של הרב? יש לך הצעה לשיפור התוכנה? כתוב כאן והפנייה תישלח ישירות למנהל המאגר (ללא צורך בשם משתמש או הרשמה).
+    </p>
+    <div id="fbFormArea" style="display:flex;flex-direction:column;gap:10px;">
+      <div>
+        <label style="display:block;font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:4px;">נושא הפנייה:</label>
+        <select id="fbCategory" style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:14px;">
+          <option value="תיקון קיטלוג / שם שיעור">📁 תיקון קיטלוג / שם שיעור / שנה</option>
+          <option value="שיעור חסר או כפול">🎧 דיווח על שיעור חסר או כפול</option>
+          <option value="הצעה לשיפור / משוב כללי">💡 הצעה לשיפור / משוב כללי</option>
+          <option value="תקלה בתוכנה">🛠️ תקלה בתפעול התוכנה</option>
+        </select>
+      </div>
+      <div>
+        <label style="display:block;font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:4px;">כותרת קצרה (למשל שם השיעור או התיקייה):</label>
+        <input id="fbSubject" type="text" placeholder="לדוגמה: שיעור בפרשת וישב שמופיע ללא שנה..." style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:14px;" />
+      </div>
+      <div>
+        <label style="display:block;font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:4px;">פירוט ההודעה: *</label>
+        <textarea id="fbMessage" rows="4" placeholder="כתוב כאן בפירוט את המשוב או התיקון..." style="width:100%;padding:9px 11px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:14px;resize:vertical;"></textarea>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:180px;">
+          <label style="display:block;font-weight:600;font-size:13px;color:var(--muted);margin-bottom:4px;">השם שלך (רשות):</label>
+          <input id="fbName" type="text" placeholder="למשל: אריאל" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13.5px;" />
+        </div>
+        <div style="flex:1;min-width:200px;">
+          <label style="display:block;font-weight:600;font-size:13px;color:var(--muted);margin-bottom:4px;">מייל או טלפון לחזרה (רשות):</label>
+          <input id="fbContact" type="text" placeholder="אם תרצה שנחזור אליך..." style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13.5px;" />
+        </div>
+      </div>
+      <div id="fbStatusMsg" style="display:none;padding:10px 12px;border-radius:8px;font-size:13.5px;"></div>
+    </div>
+    <div class="modal-btns" id="fbBtns" style="justify-content:flex-end;">
+      <button class="btn-secondary" id="btnCancelFb">ביטול</button>
+      <button class="btn-start" id="btnSubmitFb" style="padding:9px 22px;font-size:14.5px;">📨 שלח משוב</button>
+    </div>
   </div>
 </div>
 
@@ -1529,6 +1577,81 @@ async function pollAppSelfUpdate() {
         <div style="font-weight:700;color:var(--green);font-size:16px;">מפעיל כעת את הגרסה החדשה...</div>
       </div>`;
     setTimeout(() => { window.close(); }, 1000);
+  }
+}
+
+// --- Zero-Login In-App Feedback Sender UI ---
+function openFeedbackModal() {
+  document.getElementById("fbStatusMsg").style.display = "none";
+  document.getElementById("fbFormArea").style.display = "flex";
+  document.getElementById("btnSubmitFb").disabled = false;
+  document.getElementById("btnSubmitFb").textContent = "📨 שלח משוב";
+  document.getElementById("fbBtns").innerHTML = `
+    <button class="btn-secondary" onclick="document.getElementById('fbOverlay').classList.remove('show')">ביטול</button>
+    <button class="btn-start" id="btnSubmitFb" style="padding:9px 22px;font-size:14.5px;">📨 שלח משוב</button>
+  `;
+  document.getElementById("btnSubmitFb").onclick = submitUserFeedback;
+  document.getElementById("fbOverlay").classList.add("show");
+}
+
+document.getElementById("btnOpenFeedback").onclick = openFeedbackModal;
+document.getElementById("btnCloseFb").onclick = () => document.getElementById("fbOverlay").classList.remove("show");
+document.getElementById("btnCancelFb").onclick = () => document.getElementById("fbOverlay").classList.remove("show");
+
+async function submitUserFeedback() {
+  const msgEl = document.getElementById("fbMessage");
+  const stEl = document.getElementById("fbStatusMsg");
+  const btn = document.getElementById("btnSubmitFb");
+  const msg = msgEl.value.trim();
+  if (msg.length < 3) {
+    stEl.style.display = "block";
+    stEl.style.background = "#fef2f2";
+    stEl.style.color = "var(--red)";
+    stEl.style.border = "1px solid #fecaca";
+    stEl.textContent = "נא לכתוב את תוכן המשוב בתיבת ההודעה לפני השליחה.";
+    msgEl.focus();
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "⏳ שולח פנייה...";
+  stEl.style.display = "none";
+  try {
+    const payload = {
+      category: document.getElementById("fbCategory").value,
+      subject: document.getElementById("fbSubject").value.trim(),
+      message: msg,
+      sender_name: document.getElementById("fbName").value.trim(),
+      sender_contact: document.getElementById("fbContact").value.trim(),
+      total_files: CATALOG ? CATALOG.total_files : 0,
+    };
+    const res = await fetch("/api/send_feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || ("HTTP " + res.status));
+    }
+    document.getElementById("fbSubject").value = "";
+    msgEl.value = "";
+    stEl.style.display = "block";
+    stEl.style.background = "#dcfce7";
+    stEl.style.color = "var(--green)";
+    stEl.style.border = "1px solid #86efac";
+    const numTxt = data.issue_number ? ` (פנייה מס' #${data.issue_number})` : "";
+    stEl.innerHTML = `✅ <b>תודה רבה!</b> המשוב נשלח בהצלחה למנהל המאגר${esc(numTxt)}.`;
+    document.getElementById("fbBtns").innerHTML = `
+      <button class="btn-start" style="padding:9px 22px;font-size:14.5px;" onclick="document.getElementById('fbOverlay').classList.remove('show')">סגור</button>
+    `;
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "📨 שלח משוב";
+    stEl.style.display = "block";
+    stEl.style.background = "#fef2f2";
+    stEl.style.color = "var(--red)";
+    stEl.style.border = "1px solid #fecaca";
+    stEl.textContent = "שגיאה בשליחת המשוב: " + e.message;
   }
 }
 
