@@ -48,16 +48,22 @@ def get_archive_root() -> Path:
     return Path.cwd()
 
 
+DIST_BIN_DIR_NAME = "לא למחוק - קובצי הפעלה של התוכנה"
+BIN_DIR_NAMES = (DIST_BIN_DIR_NAME, "_bin")
+
+
 def find_bin_dir(archive_root: Path) -> Path | None:
-    """Dynamically locate _bin even if '00 - קטלוג מלא וחיפוש מהיר' was renamed."""
-    direct = archive_root / "_bin"
-    if direct.is_dir():
-        return direct
+    """Dynamically locate the portable tools dir even if '00 - קטלוג מלא וחיפוש מהיר' was renamed."""
+    for bname in BIN_DIR_NAMES:
+        direct = archive_root / bname
+        if direct.is_dir():
+            return direct
     for child in archive_root.iterdir():
         if child.is_dir():
-            cand = child / "_bin"
-            if cand.is_dir() and ((cand / "ffmpeg.exe").exists() or (cand / "yt-dlp.exe").exists()):
-                return cand
+            for bname in BIN_DIR_NAMES:
+                cand = child / bname
+                if cand.is_dir() and ((cand / "ffmpeg.exe").exists() or (cand / "yt-dlp.exe").exists()):
+                    return cand
     return None
 
 
@@ -223,7 +229,7 @@ def build_catalog_payload() -> dict:
     mains = []
     total_files = 0
     total_dur = 0.0
-    skip_dirs = {"_bin", "System Volume Information", "$RECYCLE.BIN"}
+    skip_dirs = {DIST_BIN_DIR_NAME, "_bin", "System Volume Information", "$RECYCLE.BIN"}
 
     for mdir in sorted(ARCHIVE_ROOT.iterdir(), key=lambda p: p.name):
         if not mdir.is_dir():
@@ -318,7 +324,7 @@ def process_one_file(
         not src.is_relative_to(ARCHIVE_ROOT.resolve())
         or not dst.is_relative_to(target_base.resolve())
         or src.suffix.lower() != ".mp3"
-        or "_bin" in src.relative_to(ARCHIVE_ROOT.resolve()).parts
+        or any(bn in src.relative_to(ARCHIVE_ROOT.resolve()).parts for bn in BIN_DIR_NAMES)
         or not src.is_file()
     ):
         return ("err:blocked_unsafe_path", Path(rel_path).name)
@@ -445,13 +451,11 @@ def copy_portable_app_self(target_base: Path) -> bool:
         cat_dst.mkdir(parents=True, exist_ok=True)
         bdir = find_bin_dir(ARCHIVE_ROOT)
         if bdir and bdir.is_dir():
-            dst_bin = cat_dst / "_bin"
+            dst_bin = cat_dst / DIST_BIN_DIR_NAME
             dst_bin.mkdir(parents=True, exist_ok=True)
             for f in bdir.iterdir():
                 if f.is_file():
                     shutil.copy2(str(f), str(dst_bin / f.name))
-            if os.name == "nt":
-                archive_extras._set_win_attrs(dst_bin, archive_extras.FILE_ATTRIBUTE_HIDDEN)
 
         archive_extras.copy_full_catalog_visuals(ARCHIVE_ROOT, target_base)
         archive_extras.copy_central_source_sheets(ARCHIVE_ROOT, target_base, inc_txt=True, inc_pdf=True)

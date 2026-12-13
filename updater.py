@@ -263,15 +263,18 @@ def classify_new_shiur(title: str, location: str, iso_date: str, is_short: bool 
 
 
 def _synced_json_path(archive_root: Path) -> Path:
-    direct = archive_root / "_bin"
-    if direct.is_dir():
-        return direct / "synced_ids.json"
+    bnames = ("לא למחוק - קובצי הפעלה של התוכנה", "_bin")
+    for bn in bnames:
+        direct = archive_root / bn
+        if direct.is_dir():
+            return direct / "synced_ids.json"
     for child in archive_root.iterdir():
         if child.is_dir():
-            cand = child / "_bin"
-            if cand.is_dir():
-                return cand / "synced_ids.json"
-    return archive_root / "_bin" / "synced_ids.json"
+            for bn in bnames:
+                cand = child / bn
+                if cand.is_dir():
+                    return cand / "synced_ids.json"
+    return archive_root / "00 - קטלוג מלא וחיפוש מהיר" / "לא למחוק - קובצי הפעלה של התוכנה" / "synced_ids.json"
 
 
 def _load_synced(archive_root: Path) -> dict:
@@ -515,7 +518,7 @@ def scan_for_new_shiurim(archive_root: Path, progress_cb=None) -> dict:
 
     # Fast 20ms title scan across all visible audio folders (even if top-level folders were renamed!)
     disk_titles = set()
-    skip_dirs = {"_bin", "System Volume Information", "$RECYCLE.BIN"}
+    skip_dirs = {"לא למחוק - קובצי הפעלה של התוכנה", "_bin", "System Volume Information", "$RECYCLE.BIN"}
     try:
         for m_ent in os.scandir(archive_root):
             if not m_ent.is_dir() or m_ent.name in skip_dirs or m_ent.name.startswith((".", "_", "$")):

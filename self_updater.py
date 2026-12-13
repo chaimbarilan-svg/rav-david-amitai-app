@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "1.0.9"
+APP_VERSION = "1.0.10"
 DEFAULT_GITHUB_REPO = "chaimbarilan-svg/rav-david-amitai-app"
 
 # Strict verified TLS context using Windows OS Trusted Root Certificate Store (blocks MitM attacks on public Wi-Fi!)
@@ -45,14 +45,15 @@ def parse_semver(ver_str: str) -> tuple[int, ...]:
 
 
 def get_github_repo(archive_root: Path) -> str:
-    candidates = [archive_root / "_bin" / "app_repo.json"]
+    bnames = ("לא למחוק - קובצי הפעלה של התוכנה", "_bin")
+    candidates = [archive_root / bn / "app_repo.json" for bn in bnames]
     try:
         for child in archive_root.iterdir():
             if child.is_dir():
-                p = child / "_bin" / "app_repo.json"
-                if p.exists():
-                    candidates.insert(0, p)
-                    break
+                for bn in bnames:
+                    p = child / bn / "app_repo.json"
+                    if p.exists():
+                        candidates.insert(0, p)
     except Exception:
         pass
     for p in candidates:

@@ -39,7 +39,7 @@ def _is_safe_archive_path(archive_root: Path, candidate: Path, allow_dir: bool =
         if not cand_res.is_relative_to(root_res):
             return False
         rel_parts = cand_res.relative_to(root_res).parts
-        if any(pt.lower() == "_bin" or pt.startswith(".") for pt in rel_parts):
+        if any(pt.lower() == "_bin" or pt == "לא למחוק - קובצי הפעלה של התוכנה" or pt.startswith(".") for pt in rel_parts):
             return False
         if not allow_dir and candidate.suffix.lower() not in ALLOWED_ARCHIVE_EXTENSIONS:
             return False
@@ -182,7 +182,7 @@ def _find_matching_file(archive_root: Path, match_file: str, folder_hint: str = 
 
     best_match = None
     best_score = -1
-    skip_dirs = {"_bin", "System Volume Information", "$RECYCLE.BIN"}
+    skip_dirs = {"לא למחוק - קובצי הפעלה של התוכנה", "_bin", "System Volume Information", "$RECYCLE.BIN"}
 
     for dirpath, dirnames, filenames in os.walk(archive_root):
         dirnames[:] = [d for d in dirnames if d not in skip_dirs and not d.startswith((".", "$"))]

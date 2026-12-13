@@ -105,6 +105,8 @@ def _https_request_ipv4_first(
 def resolve_feedback_relay_url(archive_root: Path) -> str:
     # 1. Local override in _bin/feedback_config.json if present
     for cand in [
+        archive_root / "לא למחוק - קובצי הפעלה של התוכנה" / "feedback_config.json",
+        archive_root / "00 - קטלוג מלא וחיפוש מהיר" / "לא למחוק - קובצי הפעלה של התוכנה" / "feedback_config.json",
         archive_root / "_bin" / "feedback_config.json",
         archive_root / "00 - קטלוג מלא וחיפוש מהיר" / "_bin" / "feedback_config.json",
     ]:
