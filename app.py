@@ -362,17 +362,33 @@ def process_one_file(
     cmd += ["-map_metadata", "-1", str(tmp_out)]
 
     try:
-        res = subprocess.run(
+        proc = subprocess.Popen(
             cmd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             creationflags=CREATE_NO_WINDOW,
         )
-        if res.returncode != 0 or not tmp_out.exists() or tmp_out.stat().st_size < 2048:
+        while proc.poll() is None:
+            if cancel_ev.is_set():
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=1.5)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                tmp_out.unlink(missing_ok=True)
+                return ("cancelled", src.name)
+            time.sleep(0.15)
+        err_bytes = proc.stderr.read() if proc.stderr else b""
+        err_txt = err_bytes.decode("utf-8", errors="replace")
+        if cancel_ev.is_set():
             tmp_out.unlink(missing_ok=True)
-            return (f"ffmpeg_err:{res.stderr[:100]}", src.name)
+            return ("cancelled", src.name)
+        if proc.returncode != 0 or not tmp_out.exists() or tmp_out.stat().st_size < 2048:
+            tmp_out.unlink(missing_ok=True)
+            return (f"ffmpeg_err:{err_txt[:100]}", src.name)
         copy_id3_tags(src, tmp_out)
         tmp_out.replace(dst)
         return ("ok", src.name)
