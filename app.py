@@ -823,6 +823,11 @@ def open_app_window(url: str):
 
 
 def main():
+    for old_tmp in ARCHIVE_ROOT.glob("._old_app_*.tmp"):
+        try:
+            old_tmp.unlink()
+        except OSError:
+            pass
     port = 0
     for arg in sys.argv[1:]:
         if arg.startswith("--port="):

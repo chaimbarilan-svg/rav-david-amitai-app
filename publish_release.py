@@ -7,6 +7,7 @@ Uses Git Credential Manager + direct IPv4 HTTPS GitHub REST API (zero reliance o
 Usage:
   python publish_release.py 1.0.1 "שיפורי מהירות ותיקוני באגים"
 """
+import base64
 import http.client
 import json
 import os
@@ -82,6 +83,67 @@ def gh_api_request(method: str, host: str, path: str, token: str, body: bytes | 
     raise ConnectionError(f"Failed connecting to {host}")
 
 
+def push_via_github_rest_api(repo_slug: str, token: str, commit_msg: str):
+    """Push all git-tracked files atomically as a single commit on 'main' via official GitHub Git Data REST API."""
+    ls = subprocess.run([GIT_EXE, "ls-files"], cwd=str(APP_DIR), capture_output=True, text=True, encoding="utf-8", check=True)
+    tracked = [ln.strip() for ln in ls.stdout.splitlines() if ln.strip()]
+
+    # Ensure repo has at least an initial commit so Git Data API is active
+    st_ref, ref_info = gh_api_request("GET", "api.github.com", f"/repos/{repo_slug}/git/ref/heads/main", token)
+    if st_ref == 404 or st_ref == 409:
+        readme_b64 = base64.b64encode((APP_DIR / "README.md").read_bytes()).decode("ascii")
+        init_body = json.dumps({
+            "message": "Initialize repository",
+            "content": readme_b64,
+            "branch": "main",
+        }).encode("utf-8")
+        st_i, _ = gh_api_request("PUT", "api.github.com", f"/repos/{repo_slug}/contents/README.md", token, body=init_body)
+        if st_i not in (200, 201):
+            raise RuntimeError(f"Failed initializing repo via Contents API ({st_i})")
+        st_ref, ref_info = gh_api_request("GET", "api.github.com", f"/repos/{repo_slug}/git/ref/heads/main", token)
+
+    parent_sha = ref_info["object"]["sha"]
+    tree_entries = []
+    print(f"Syncing {len(tracked)} tracked files to GitHub ({repo_slug}@main) via REST API...", flush=True)
+    for rel_path in tracked:
+        raw_bytes = (APP_DIR / rel_path).read_bytes()
+        blob_body = json.dumps({
+            "content": base64.b64encode(raw_bytes).decode("ascii"),
+            "encoding": "base64",
+        }).encode("utf-8")
+        st_b, b_info = gh_api_request("POST", "api.github.com", f"/repos/{repo_slug}/git/blobs", token, body=blob_body)
+        if st_b not in (200, 201):
+            raise RuntimeError(f"Blob upload failed for {rel_path}: {st_b} {b_info}")
+        tree_entries.append({
+            "path": rel_path.replace("\\", "/"),
+            "mode": "100644",
+            "type": "blob",
+            "sha": b_info["sha"],
+        })
+
+    st_t, t_info = gh_api_request(
+        "POST", "api.github.com", f"/repos/{repo_slug}/git/trees", token,
+        body=json.dumps({"tree": tree_entries}).encode("utf-8"),
+    )
+    if st_t not in (200, 201):
+        raise RuntimeError(f"Tree creation failed: {st_t} {t_info}")
+
+    st_cm, cm_info = gh_api_request(
+        "POST", "api.github.com", f"/repos/{repo_slug}/git/commits", token,
+        body=json.dumps({"message": commit_msg, "tree": t_info["sha"], "parents": [parent_sha]}, ensure_ascii=False).encode("utf-8"),
+    )
+    if st_cm not in (200, 201):
+        raise RuntimeError(f"Commit creation failed: {st_cm} {cm_info}")
+
+    st_up_ref, _ = gh_api_request(
+        "PATCH", "api.github.com", f"/repos/{repo_slug}/git/refs/heads/main", token,
+        body=json.dumps({"sha": cm_info["sha"], "force": True}).encode("utf-8"),
+    )
+    if st_up_ref != 200:
+        raise RuntimeError(f"Ref update failed: {st_up_ref}")
+    print(f"Pushed commit {cm_info['sha'][:7]} to {repo_slug}@main!", flush=True)
+
+
 def run_checked(cmd: list[str], cwd: Path = APP_DIR):
     env = dict(os.environ)
     env["PATH"] = r"C:\Program Files\Git\cmd;" + env.get("PATH", "")
@@ -155,9 +217,16 @@ def main():
 
     run_checked([GIT_EXE, "add", "-A"])
     porcelain = subprocess.run([GIT_EXE, "status", "--porcelain"], cwd=str(APP_DIR), capture_output=True, text=True).stdout.strip()
+    commit_msg = f"Release {tag}: {notes}"
     if porcelain:
-        run_checked([GIT_EXE, "commit", "-m", f"Release {tag}: {notes}"])
-    run_checked([GIT_EXE, "push", "-u", "origin", "HEAD:main", "--force"])
+        run_checked([GIT_EXE, "commit", "-m", commit_msg])
+
+    env = dict(os.environ)
+    env["PATH"] = r"C:\Program Files\Git\cmd;" + env.get("PATH", "")
+    push_res = subprocess.run([GIT_EXE, "push", "-4", "-u", "origin", "HEAD:main", "--force"], cwd=str(APP_DIR), env=env)
+    if push_res.returncode != 0:
+        print("Direct git-receive-pack reset by ISP; pushing cleanly via GitHub Git Data REST API...", flush=True)
+        push_via_github_rest_api(repo_slug, token, commit_msg)
 
     # Create or fetch GitHub Release for tag
     st_rel, rel_info = gh_api_request("GET", "api.github.com", f"/repos/{repo_slug}/releases/tags/{tag}", token)
