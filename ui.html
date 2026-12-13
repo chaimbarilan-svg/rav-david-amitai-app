@@ -544,7 +544,10 @@
   <section id="jobsDock" style="display:none;background:#fff;border:2px solid #93c5fd;border-radius:14px;padding:14px 18px;box-shadow:0 4px 14px rgba(20,51,92,0.08);">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
       <div style="font-weight:700;font-size:15.5px;color:var(--navy);" id="jobsDockTitle">⚡ העתקות פעילות ברקע</div>
-      <span style="font-size:12.5px;color:var(--muted);">ניתן לחבר כונן נוסף למטה ולהתחיל העתקה נוספת במקביל</span>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="font-size:12.5px;color:var(--muted);">ניתן לחבר כונן נוסף למטה ולהתחיל העתקה נוספת במקביל</span>
+        <button class="btn-danger" id="btnStopAllDock" style="display:none;padding:5px 12px;font-size:12.5px;" onclick="cancelAllJobs()">⏹ עצור את כל ההעתקות</button>
+      </div>
     </div>
     <div id="jobsDockList" style="display:flex;flex-direction:column;gap:10px;"></div>
   </section>
@@ -696,7 +699,10 @@
       <div class="summary-text" id="summaryLine">בחר שיעורים להתחלה...</div>
       <div id="fitArea"></div>
     </div>
-    <button class="btn-start" id="btnStart" disabled>התחל העברה לכונן הנבחר ◀</button>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <button class="btn-danger" id="btnStopAllFooter" style="display:none;padding:12px 18px;font-size:14.5px;" onclick="cancelAllJobs()">⏹ עצור העתקה</button>
+      <button class="btn-start" id="btnStart" disabled>התחל העברה לכונן הנבחר ◀</button>
+    </div>
   </div>
 </footer>
 
@@ -1202,9 +1208,20 @@ function renderJobsDock(jobs) {
   if (!dock || !listEl) return;
   if (!jobs || !jobs.length) {
     dock.style.display = "none";
+    const sf = document.getElementById("btnStopAllFooter");
+    if (sf) sf.style.display = "none";
     return;
   }
   const activeCnt = jobs.filter(j => j.running).length;
+  const stopFooter = document.getElementById("btnStopAllFooter");
+  const stopDock = document.getElementById("btnStopAllDock");
+  if (stopFooter) {
+    stopFooter.style.display = activeCnt > 0 ? "inline-flex" : "none";
+    stopFooter.textContent = activeCnt > 1 ? `⏹ עצור את כל ההעתקות (${activeCnt})` : "⏹ עצור העתקה";
+  }
+  if (stopDock) {
+    stopDock.style.display = activeCnt > 1 ? "inline-flex" : "none";
+  }
   dock.style.display = "block";
   titleEl.textContent = activeCnt > 0
     ? `⚡ העתקות פעילות ברקע (${activeCnt} פעילות במקביל)`
@@ -1254,6 +1271,15 @@ window.cancelOneJob = async function(jobId) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ job_id: jobId }),
+  });
+  pollStatus();
+};
+
+window.cancelAllJobs = async function() {
+  await fetch("/api/cancel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
   });
   pollStatus();
 };
