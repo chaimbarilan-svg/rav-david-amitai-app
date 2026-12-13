@@ -29,6 +29,7 @@ from datetime import datetime
 from pathlib import Path
 
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TRCK, TXXX, ID3NoHeaderError
+import remote_patches
 
 # Fast SSL context (never stalls on PyInstaller/Windows cert lookup)
 _FAST_SSL = ssl._create_unverified_context()
@@ -275,7 +276,13 @@ def _synced_json_path(archive_root: Path) -> Path:
 
 def _load_synced(archive_root: Path) -> dict:
     p = _synced_json_path(archive_root)
-    data = {"youtube_ids": [], "elonmoreh_ids": [], "last_scan_at": "", "last_download_at": "2026-12-08T04:23:00"}
+    data = {
+        "youtube_ids": [],
+        "elonmoreh_ids": [],
+        "applied_patch_ids": [],
+        "last_scan_at": "",
+        "last_download_at": "2026-12-08T04:23:00",
+    }
     if p.exists():
         try:
             loaded = json.loads(p.read_text(encoding="utf-8"))
@@ -289,6 +296,17 @@ def _save_synced(archive_root: Path, data: dict):
     p = _synced_json_path(archive_root)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def mark_patch_applied(archive_root: Path, patch_id: str):
+    if not patch_id:
+        return
+    synced = _load_synced(archive_root)
+    applied = synced.setdefault("applied_patch_ids", [])
+    if patch_id not in applied:
+        applied.append(patch_id)
+    synced["last_download_at"] = datetime.now().isoformat(timespec="seconds")
+    _save_synced(archive_root, synced)
 
 
 def _fmt_days_ago(iso_ts: str) -> str:
@@ -489,8 +507,9 @@ def scan_for_new_shiurim(archive_root: Path, progress_cb=None) -> dict:
     synced = _load_synced(archive_root)
     known_yt = set(synced.get("youtube_ids") or [])
     known_em = set(synced.get("elonmoreh_ids") or [])
+    applied_patches = set(synced.get("applied_patch_ids") or [])
 
-    total_steps = len(OFFICIAL_YT_CHANNELS) + 1
+    total_steps = len(OFFICIAL_YT_CHANNELS) + 2
     if progress_cb:
         progress_cb(0, total_steps, "מכין רשימת מקורות...")
 
@@ -517,17 +536,23 @@ def scan_for_new_shiurim(archive_root: Path, progress_cb=None) -> dict:
         pass
 
     candidates = []
+    pending_patches = []
     done_steps = 0
     if progress_cb:
-        progress_cb(0, total_steps, "סורק במקביל את כל 6 המקורות הרשמיים...")
+        progress_cb(0, total_steps, "סורק במקביל את כל המקורות הרשמיים ועדכוני GitHub...")
 
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        fut_map = {ex.submit(_fetch_yt_rss, ch): ch[3] for ch in OFFICIAL_YT_CHANNELS}
-        fut_map[ex.submit(_fetch_elonmoreh_latest)] = "אתר ישיבת אלון מורה"
+    with ThreadPoolExecutor(max_workers=7) as ex:
+        fut_map = {ex.submit(_fetch_yt_rss, ch): ("src", ch[3]) for ch in OFFICIAL_YT_CHANNELS}
+        fut_map[ex.submit(_fetch_elonmoreh_latest)] = ("src", "אתר ישיבת אלון מורה")
+        fut_map[ex.submit(remote_patches.fetch_pending_patches, archive_root, applied_patches)] = ("patches", "עדכוני קטלוג וקבצים מ-GitHub")
         for fut in as_completed(fut_map):
-            label = fut_map[fut]
+            kind, label = fut_map[fut]
             try:
-                candidates.extend(fut.result())
+                res_val = fut.result()
+                if kind == "patches":
+                    pending_patches.extend(res_val)
+                else:
+                    candidates.extend(res_val)
             except Exception:
                 pass
             done_steps += 1
@@ -588,6 +613,11 @@ def scan_for_new_shiurim(archive_root: Path, progress_cb=None) -> dict:
             "pdf_url": pdf_url,
         })
 
+    enriched_patches = [
+        {**p, "desc_he": remote_patches.describe_patch_he(p)}
+        for p in pending_patches
+    ]
+
     synced["last_scan_at"] = datetime.now().isoformat(timespec="seconds")
     _save_synced(archive_root, synced)
     hist = get_sync_history(archive_root)
@@ -595,8 +625,10 @@ def scan_for_new_shiurim(archive_root: Path, progress_cb=None) -> dict:
     return {
         "ok": True,
         "found_count": len(new_items),
+        "patches_count": len(enriched_patches),
         "checked_channels": total_steps,
         "items": new_items,
+        "patches": enriched_patches,
         **hist,
     }
 
@@ -727,11 +759,13 @@ def download_and_install_shiur(
                 return (_format_yt_error(last_stderr), ctitle)
         else:
             if status_cb:
-                status_cb(f"⬇ מוריד מאתר אלון מורה: {ctitle}")
+                status_cb(f"⬇ מוריד קובץ שמע: {ctitle}")
             raw_file = Path(str(raw_prefix) + ".mp3")
-            req = urllib.request.Request(item["url"], headers=HEADERS)
-            with urllib.request.urlopen(req, timeout=45, context=_FAST_SSL) as resp:
-                raw_file.write_bytes(resp.read())
+            st_dl, raw_bytes = remote_patches._https_get_bytes(item["url"], timeout=60.0)
+            if st_dl != 200 or len(raw_bytes) < 2048:
+                cleanup()
+                return (f"הורדת השמע נכשלה (HTTP {st_dl})", ctitle)
+            raw_file.write_bytes(raw_bytes)
 
         if status_cb:
             status_cb(f"🎛 משפר איכות קול (Level 1+) ומטמיע עטיפה: {ctitle}")
@@ -813,10 +847,10 @@ def download_and_install_shiur(
 
         # Mark synced + update last_download_at
         synced = _load_synced(archive_root)
-        if item["source"] == "youtube":
+        if item["source"] == "youtube" and not str(item["id"]).startswith("patch_"):
             if item["id"] not in synced["youtube_ids"]:
                 synced["youtube_ids"].append(item["id"])
-        else:
+        elif item["source"] == "elonmoreh":
             if item["id"] not in synced["elonmoreh_ids"]:
                 synced["elonmoreh_ids"].append(item["id"])
         synced["last_download_at"] = datetime.now().isoformat(timespec="seconds")

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from mutagen.id3 import ID3, ID3NoHeaderError
 import feedback
+import remote_patches
 import self_updater
 import updater
 
@@ -501,7 +502,7 @@ scan_lock = threading.Lock()
 scan_state = {
     "running": False,
     "done": 0,
-    "total": 6,
+    "total": 7,
     "pct": 0,
     "current": "",
     "result": None,
@@ -517,7 +518,7 @@ def run_scan_job():
             scan_state["current"] = msg
 
     with scan_lock:
-        scan_state.update({"running": True, "done": 0, "total": 6, "pct": 0, "current": "מתחיל סריקה...", "result": None})
+        scan_state.update({"running": True, "done": 0, "total": 7, "pct": 0, "current": "מתחיל סריקה...", "result": None})
     try:
         res = updater.scan_for_new_shiurim(ARCHIVE_ROOT, progress_cb=_cb)
     except Exception as e:
@@ -540,7 +541,10 @@ upd_state = {
 }
 
 
-def run_download_updates(items: list[dict]):
+def run_download_updates(items: list[dict], patches: list[dict] | None = None):
+    patches = patches or []
+    tot_work = len(patches) + len(items)
+
     def _set_cur(msg: str):
         with upd_lock:
             upd_state["current"] = msg
@@ -551,17 +555,40 @@ def run_download_updates(items: list[dict]):
     ff_bin = find_ffmpeg(ARCHIVE_ROOT)
     yt_bin = find_ytdlp(ARCHIVE_ROOT)
 
+    step_i = 0
     try:
-        for idx, it in enumerate(items, 1):
-            title_lbl = it.get("clean_title") or it.get("raw_title") or f"שיעור {idx}"
-            _set_cur(f"({idx}/{len(items)}) מכין הורדה: {title_lbl}")
+        for pt in patches:
+            step_i += 1
+            desc_lbl = pt.get("desc_he") or remote_patches.describe_patch_he(pt)
+            _set_cur(f"({step_i}/{tot_work}) מחיל עדכון מ-GitHub: {desc_lbl}")
+            st, info = remote_patches.apply_single_patch(
+                pt,
+                ARCHIVE_ROOT,
+                ff_bin,
+                yt_bin,
+                avatar_p,
+                updater,
+                status_cb=lambda m, i=step_i, n=tot_work: _set_cur(f"({i}/{n}) {m}"),
+            )
+            with upd_lock:
+                upd_state["done"] += 1
+                if st == "ok":
+                    upd_state["ok"] += 1
+                else:
+                    upd_state["failed"] += 1
+                    upd_state["errors"].append(f"{info}: {st}")
+
+        for it in items:
+            step_i += 1
+            title_lbl = it.get("clean_title") or it.get("raw_title") or f"שיעור {step_i}"
+            _set_cur(f"({step_i}/{tot_work}) מכין הורדה: {title_lbl}")
             st, info = updater.download_and_install_shiur(
                 it,
                 ARCHIVE_ROOT,
                 ff_bin,
                 yt_bin,
                 avatar_p,
-                status_cb=lambda m, i=idx, n=len(items): _set_cur(f"({i}/{n}) {m}"),
+                status_cb=lambda m, i=step_i, n=tot_work: _set_cur(f"({i}/{n}) {m}"),
             )
             with upd_lock:
                 upd_state["done"] += 1
@@ -753,16 +780,18 @@ class AppHandler(BaseHTTPRequestHandler):
                     scan_state.update({
                         "running": True,
                         "done": 0,
-                        "total": 6,
+                        "total": 7,
                         "pct": 5,
-                        "current": "מתחיל סריקת ערוצים...",
+                        "current": "מתחיל סריקת ערוצים ועדכוני GitHub...",
                         "result": None,
                     })
                     threading.Thread(target=run_scan_job, daemon=True).start()
             self._send_json({"ok": True})
         elif path == "/api/download_updates":
             items = payload.get("items") or []
-            if not items:
+            patches = payload.get("patches") or []
+            tot_cnt = len(items) + len(patches)
+            if tot_cnt == 0:
                 self._send_json({"ok": False, "error": "no_items"}, 400)
                 return
             with upd_lock:
@@ -771,14 +800,14 @@ class AppHandler(BaseHTTPRequestHandler):
                     return
                 upd_state.update({
                     "running": True,
-                    "total": len(items),
+                    "total": tot_cnt,
                     "done": 0,
                     "ok": 0,
                     "failed": 0,
-                    "current": "מתחיל הורדת שיעורים חדשים...",
+                    "current": "מתחיל החלת עדכונים והורדות...",
                     "errors": [],
                 })
-            threading.Thread(target=run_download_updates, args=(items,), daemon=True).start()
+            threading.Thread(target=run_download_updates, args=(items, patches), daemon=True).start()
             self._send_json({"ok": True})
         elif path == "/api/apply_app_update":
             dl_url = (payload.get("download_url") or "").strip()

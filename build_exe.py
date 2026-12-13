@@ -66,6 +66,10 @@ if res.returncode != 0:
     sys.exit(1)
 
 built = app_dir / "dist" / "rav_amitai_transfer.exe"
+if "--no-local-deploy" in sys.argv:
+    print("SUCCESS! Built dist EXE ONLY (--no-local-deploy; local user EXE untouched):", built, round(built.stat().st_size / 1024 / 1024, 1), "MB", flush=True)
+    sys.exit(0)
+
 final_exe = out_root / "תוכנת העתקת שיעורי רב דוד אמיתי.exe"
 
 # Clean up any leftover .old_exe backups from previous runs if unlocked

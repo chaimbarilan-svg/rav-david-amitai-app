@@ -165,7 +165,8 @@ def run_checked(cmd: list[str], cwd: Path = APP_DIR):
 
 def main():
     skip_build = "--skip-build" in sys.argv
-    args_clean = [a for a in sys.argv[1:] if a != "--skip-build"]
+    no_local_deploy = "--no-local-deploy" in sys.argv
+    args_clean = [a for a in sys.argv[1:] if a not in ("--skip-build", "--no-local-deploy")]
     if not args_clean:
         print("Usage: python publish_release.py <version> [release_notes]")
         sys.exit(1)
@@ -212,9 +213,14 @@ def main():
         )
 
     # Rebuild portable EXE with baked version + repo slug
-    if not (skip_build and EXE_PATH.exists()):
-        run_checked([sys.executable, "-u", str(APP_DIR / "build_exe.py")])
-    assert EXE_PATH.exists(), f"Missing built EXE: {EXE_PATH}"
+    dist_exe = APP_DIR / "dist" / "rav_amitai_transfer.exe"
+    build_Target_exe = dist_exe if no_local_deploy else EXE_PATH
+    if not (skip_build and build_Target_exe.exists()):
+        b_cmd = [sys.executable, "-u", str(APP_DIR / "build_exe.py")]
+        if no_local_deploy:
+            b_cmd.append("--no-local-deploy")
+        run_checked(b_cmd)
+    assert build_Target_exe.exists(), f"Missing built EXE: {build_Target_exe}"
 
     # Initialize git repo if needed, commit & push
     if not (APP_DIR / ".git").exists():
@@ -262,7 +268,7 @@ def main():
                 gh_api_request("DELETE", "api.github.com", f"/repos/{repo_slug}/releases/assets/{a['id']}", token)
 
     rel_id = rel_info["id"]
-    exe_bytes = EXE_PATH.read_bytes()
+    exe_bytes = build_Target_exe.read_bytes()
     asset_q = urllib.parse.urlencode({
         "name": "RavDavidAmitai_PortableApp.exe",
         "label": f"תוכנת העתקת שיעורי רב דוד אמיתי ({tag}).exe",
