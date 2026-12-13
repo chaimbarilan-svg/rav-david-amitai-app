@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>העתקת שיעורי הרב דוד אמיתי — תוכנה ניידת לנגנים ולנוקיה</title>
+<link rel="icon" type="image/png" href="__FAVICON_DATA_URI__" />
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --card: #ffffff;
+    --navy: #14335c;
+    --navy-light: #1e477d;
+    --gold: #d4a238;
+    --gold-soft: #fdf6e3;
+    --text: #1e293b;
+    --muted: #5b6b7f;
+    --border: #dce2ea;
+    --green: #166534;
+    --green-bg: #dcfce7;
+    --green-btn: #15803d;
+    --red: #991b1b;
+    --red-bg: #fee2e2;
+    --blue-soft: #eff6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "Arial", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    direction: rtl;
+    padding-bottom: 110px;
+    line-height: 1.5;
+  }
+
+  /* Official Header */
+  .hero {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-light) 100%);
+    color: #fff;
+    border-bottom: 4px solid var(--gold);
+    padding: 18px 24px;
+    box-shadow: 0 3px 12px rgba(20,51,92,0.18);
+  }
+  .hero-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .hero-brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .hero-avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: 3px solid var(--gold);
+    object-fit: cover;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    background: #0f2544;
+  }
+  .hero h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
+  .hero .sub {
+    margin-top: 3px;
+    font-size: 14px;
+    color: #dbeafe;
+  }
+  .btn-exit {
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.32);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-exit:hover { background: rgba(255,255,255,0.22); }
+
+  /* Container & Cards */
+  .wrap {
+    max-width: 1080px;
+    margin: 22px auto;
+    padding: 0 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .step-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+  }
+  .step-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .step-num {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--navy);
+    color: #fff;
+    font-weight: 700;
+    font-size: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 0;
+  }
+  .step-desc {
+    font-size: 13.5px;
+    color: var(--muted);
+    margin: 2px 0 0;
+  }
+
+  /* Quick Presets & Search */
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .preset-btn {
+    background: var(--blue-soft);
+    color: var(--navy);
+    border: 1px solid #bfdbfe;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .preset-btn:hover { background: #dbeafe; }
+  .preset-btn.clear { background: #f8fafc; color: var(--muted); border-color: var(--border); }
+
+  .search-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .search-input {
+    flex: 1;
+    min-width: 240px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    font-size: 15px;
+    font-family: inherit;
+  }
+  .search-input:focus { outline: none; border-color: var(--navy-light); }
+
+  /* Tree */
+  .tree-box {
+    max-height: 370px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fcfcfd;
+    padding: 6px;
+  }
+  .folder-row {
+    border-bottom: 1px solid #eef2f6;
+    padding: 6px 4px;
+  }
+  .folder-row:last-child { border-bottom: none; }
+  .row-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .row-line:hover { background: #f1f5f9; }
+  .row-line input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+    accent-color: var(--navy);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .caret {
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: #eef2f6;
+    color: var(--navy);
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+  .lbl-main { font-weight: 700; font-size: 15px; color: var(--text); }
+  .lbl-sub { font-weight: 600; font-size: 14px; color: #334155; }
+  .lbl-file { font-size: 13.5px; color: #475569; }
+  .meta-pill {
+    margin-right: auto;
+    font-size: 12.5px;
+    color: var(--muted);
+    background: #f1f5f9;
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .children {
+    margin-right: 12px;
+    padding-right: 16px;
+    border-right: 2px solid #e2e8f0;
+    display: none;
+  }
+  .children.open { display: block; }
+
+  .sheets-opt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: var(--gold-soft);
+    border: 1px solid #f0d999;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .sheets-opt label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .sheets-opt input { width: 18px; height: 18px; accent-color: var(--navy); }
+
+  /* Speed & Quality */
+  .section-label {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 0 0 8px;
+  }
+  .speed-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .choice-card {
+    border: 2px solid var(--border);
+    border-radius: 11px;
+    padding: 12px 14px;
+    background: #fff;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .choice-card:hover { border-color: #93c5fd; background: #f8fbff; }
+  .choice-card.selected {
+    border-color: var(--navy);
+    background: var(--blue-soft);
+    box-shadow: 0 0 0 2px rgba(20,51,92,0.12);
+  }
+  .choice-title { font-size: 15.5px; font-weight: 700; color: var(--navy); }
+  .choice-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+  .quality-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: 12px;
+  }
+  .quality-card {
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    background: #fff;
+    cursor: pointer;
+    text-align: right;
+    transition: all 0.15s;
+    position: relative;
+  }
+  .quality-card:hover { border-color: #93c5fd; }
+  .quality-card.selected {
+    border-color: var(--navy);
+    background: var(--blue-soft);
+    box-shadow: 0 0 0 2px rgba(20,51,92,0.12);
+  }
+  .rec-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--gold);
+    color: #fff;
+    padding: 1px 8px;
+    border-radius: 999px;
+    margin-right: 6px;
+  }
+
+  /* Drives */
+  .drives-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .btn-secondary {
+    background: #fff;
+    color: var(--navy);
+    border: 1.5px solid var(--navy);
+    padding: 9px 15px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-secondary:hover { background: var(--blue-soft); }
+
+  .drives-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .drive-card {
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    cursor: pointer;
+    background: #fff;
+    transition: all 0.15s;
+  }
+  .drive-card:hover { border-color: #93c5fd; }
+  .drive-card.selected {
+    border-color: var(--green-btn);
+    background: #f0fdf4;
+    box-shadow: 0 0 0 2px rgba(21,128,61,0.15);
+  }
+  .drive-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 15.5px;
+    color: var(--navy);
+  }
+  .drive-badge {
+    font-size: 11.5px;
+    background: #dbeafe;
+    color: var(--navy);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .space-bar {
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0 5px;
+  }
+  .space-fill { height: 100%; background: var(--navy-light); }
+  .drive-free { font-size: 13px; color: var(--muted); }
+  .no-drives {
+    padding: 18px;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 12px;
+    text-align: center;
+    color: var(--muted);
+    background: #fafafa;
+    font-size: 14.5px;
+  }
+
+  .dest-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .dest-options input[type="text"] {
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    font-size: 14px;
+    font-family: inherit;
+    min-width: 220px;
+  }
+  .dest-options label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  .dest-options input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); }
+
+  /* Sticky Action Footer */
+  .sticky-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #ffffff;
+    border-top: 2px solid var(--navy);
+    box-shadow: 0 -4px 16px rgba(15,23,42,0.12);
+    padding: 12px 20px;
+    z-index: 40;
+  }
+  .footer-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .summary-text {
+    font-size: 14.5px;
+    color: var(--text);
+  }
+  .summary-text b { color: var(--navy); }
+  .fit-pill {
+    display: inline-block;
+    margin-top: 3px;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 999px;
+  }
+  .fit-ok { background: var(--green-bg); color: var(--green); }
+  .fit-err { background: var(--red-bg); color: var(--red); }
+
+  .btn-start {
+    background: var(--green-btn);
+    color: #fff;
+    border: none;
+    padding: 14px 30px;
+    border-radius: 11px;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    box-shadow: 0 3px 10px rgba(21,128,61,0.3);
+    transition: transform 0.1s, opacity 0.15s;
+  }
+  .btn-start:hover:not(:disabled) { opacity: 0.93; transform: translateY(-1px); }
+  .btn-start:disabled { background: #94a3b8; cursor: not-allowed; box-shadow: none; }
+
+  /* Progress Overlay */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15,23,42,0.62);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    padding: 20px;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 16px;
+    max-width: 560px;
+    width: 100%;
+    padding: 26px 28px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.28);
+    border-top: 5px solid var(--navy);
+    text-align: center;
+  }
+  .modal h2 { margin: 0 0 8px; color: var(--navy); font-size: 21px; }
+  .prog-track {
+    height: 18px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 16px 0 10px;
+  }
+  .prog-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--navy), var(--green-btn));
+    transition: width 0.25s;
+  }
+  .prog-stats { font-size: 15px; font-weight: 700; color: var(--navy); }
+  .prog-cur { font-size: 13px; color: var(--muted); margin-top: 6px; min-height: 20px; }
+  .modal-btns { margin-top: 20px; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .btn-danger {
+    background: #dc2626; color: #fff; border: none; padding: 10px 22px;
+    border-radius: 9px; font-size: 14.5px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="hero-brand">
+      <img id="avatarImg" class="hero-avatar" alt="הרב דוד אמיתי" src="__AVATAR_DATA_URI__" />
+      <div>
+        <h1>העתקת שיעורי הרב דוד אמיתי לנגן ולכרטיס זיכרון</h1>
+        <div class="sub" id="heroStats">טוען את מאגר השיעורים...</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <button class="btn-exit" id="bgUpdPill" style="display:none;background:#15803d;color:#fff;border-color:#4ade80;font-weight:700;"></button>
+      <button class="btn-exit" id="btnCheckUpdates" style="background:var(--gold);color:#14335c;border-color:var(--gold);font-weight:700;">✨ בדוק והורד שיעורים חדשים</button>
+      <button class="btn-exit" id="btnCheckAppVer" title="בדיקת עדכון גרסה לתוכנה מ-GitHub">🔄 גרסה v__APP_VERSION__</button>
+      <button class="btn-exit" id="btnShutdown" title="סגור את התוכנה בצורה מסודרת">סגור תוכנה ✕</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- Automatic GitHub Software Update Banner (shown automatically when a newer release exists) -->
+  <section id="appUpdBanner" style="display:none;background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:2px solid var(--gold);border-radius:14px;padding:14px 20px;box-shadow:0 3px 10px rgba(212,162,56,0.18);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+      <div>
+        <div style="font-weight:700;font-size:16px;color:var(--navy);" id="appUpdBannerTitle">🚀 זמינה גרסה חדשה של התוכנה ב-GitHub!</div>
+        <div style="font-size:13.5px;color:#78350f;margin-top:2px;" id="appUpdBannerNotes"></div>
+      </div>
+      <button class="btn-start" id="btnBannerInstallAppUpd" style="padding:10px 20px;font-size:14.5px;">⬇ עדכן תוכנה והפעל מחדש</button>
+    </div>
+  </section>
+
+  <!-- STEP 1: Select Shiurim -->
+  <section class="step-card">
+    <div class="step-head">
+      <span class="step-num">1</span>
+      <div>
+        <h2 class="step-title">בוחרים אילו שיעורים להעביר</h2>
+        <p class="step-desc">סמן תיקיות שלמות או לחץ על שם תיקייה כדי לפתוח ולבחור פרשות או שיעורים בודדים.</p>
+      </div>
+    </div>
+
+    <div class="presets">
+      <button class="preset-btn" data-preset="all">☑ בחר את כל המאגר</button>
+      <button class="preset-btn" data-preset="full">📘 רק שיעורים מלאים (חומשים ומועדים)</button>
+      <button class="preset-btn" data-preset="short">⚡ רק קצרים וחיזוקים (הלכה יומית ופרשה)</button>
+      <button class="preset-btn clear" data-preset="none">✕ נקה בחירה</button>
+      <button class="preset-btn clear" id="btnExpandAll" type="button">📂 פתח את כל תתי-התיקיות</button>
+      <button class="preset-btn clear" id="btnCollapseAll" type="button">📁 כווץ הכל</button>
+    </div>
+
+    <div class="search-row">
+      <input id="searchBox" class="search-input" type="search" placeholder="🔍 חיפוש חופשי: פרשה, מועד, נושא, מקום או שנה (למשל: תומר דבורה / חנוכה / תשפ''ה)..." />
+    </div>
+
+    <div id="treeBox" class="tree-box">טוען רשימת שיעורים...</div>
+
+    <div class="sheets-opt">
+      <label><input type="checkbox" id="chkTxt" checked /> 📄 העבר גם דפי מקורות לקריאה בנוקיה (TXT)</label>
+      <label><input type="checkbox" id="chkPdf" /> 📑 העבר גם דפי מקורות מקוריים (PDF)</label>
+    </div>
+  </section>
+
+  <!-- STEP 2: Speed & Compression -->
+  <section class="step-card">
+    <div class="step-head">
+      <span class="step-num">2</span>
+      <div>
+        <h2 class="step-title">בוחרים מהירות האזנה וגודל קבצים</h2>
+        <p class="step-desc">שינוי המהירות שומר על קולו הטבעי של הרב. בכל רמת כיווץ נשמרות העטיפות ותגיות הנוקיה.</p>
+      </div>
+    </div>
+
+    <div class="section-label">מהירות האזנה (בחירה מהירה או חופשית):</div>
+    <div class="speed-grid" id="speedGrid">
+      <div class="choice-card selected" data-speed="1.0"><div class="choice-title">רגילה (1.0x)</div><div class="choice-sub">מהירות טבעית</div></div>
+      <div class="choice-card" data-speed="1.15"><div class="choice-title">1.15x</div><div class="choice-sub">חסכון 13% בנפח</div></div>
+      <div class="choice-card" data-speed="1.25"><div class="choice-title">1.25x</div><div class="choice-sub">חסכון 20% בנפח</div></div>
+      <div class="choice-card" data-speed="1.5"><div class="choice-title">1.5x</div><div class="choice-sub">חסכון 33% בנפח</div></div>
+      <div class="choice-card" data-speed="1.75"><div class="choice-title">1.75x</div><div class="choice-sub">חסכון 43% בנפח</div></div>
+      <div class="choice-card" data-speed="2.0"><div class="choice-title">2.0x</div><div class="choice-sub">חסכון 50% בנפח</div></div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;background:#f8fafc;border:1px solid var(--border);border-radius:11px;margin-bottom:18px;">
+      <span style="font-size:14px;font-weight:700;color:var(--navy);">מהירות מותאמת אישית:</span>
+      <input type="range" id="speedSlider" min="0.5" max="3.0" step="0.05" value="1.0" style="flex:1;min-width:180px;accent-color:var(--navy);cursor:pointer;" />
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:var(--navy);">
+        <input type="number" id="speedInput" min="0.5" max="4.0" step="0.05" value="1.00" style="width:78px;padding:6px 8px;border-radius:8px;border:1.5px solid var(--navy);font-size:15px;font-weight:700;text-align:center;" />
+        <span>×</span>
+      </label>
+      <span id="speedImpactNote" style="font-size:13px;color:var(--muted);">מהירות רגילה (ללא שינוי אורך)</span>
+    </div>
+
+    <div class="section-label">איכות שמע וחיסכון במקום (הנפח מתעדכן אוטומטית לפי המהירות שבחרת):</div>
+    <div class="quality-grid" id="qualityGrid">
+      <div class="quality-card selected" data-bitrate="original">
+        <div class="choice-title">איכות מקורית (64 kbps)</div>
+        <div class="choice-sub">העתקה ישירה ומהירה מאוד (ללא קידוד ב-1.0x).</div>
+        <div class="meta-pill" style="display:inline-block;margin-top:8px;" data-est-card="original">—</div>
+      </div>
+      <div class="quality-card" data-bitrate="32k">
+        <div class="choice-title">איכות גבוהה (32 kbps) <span class="rec-tag">מומלץ</span></div>
+        <div class="choice-sub">חוסך כ-50% — צלול וברור מאוד לדיבור.</div>
+        <div class="meta-pill" style="display:inline-block;margin-top:8px;" data-est-card="32k">—</div>
+      </div>
+      <div class="quality-card" data-bitrate="24k">
+        <div class="choice-title">קומפקטי (24 kbps)</div>
+        <div class="choice-sub">חוסך כ-62% — מעולה לנגנים וכרטיסים קטנים.</div>
+        <div class="meta-pill" style="display:inline-block;margin-top:8px;" data-est-card="24k">—</div>
+      </div>
+      <div class="quality-card" data-bitrate="16k">
+        <div class="choice-title">חיסכון גבוה (16 kbps)</div>
+        <div class="choice-sub">חוסך כ-75% — ~3.3GB לכל המאגר ב-1.25x.</div>
+        <div class="meta-pill" style="display:inline-block;margin-top:8px;" data-est-card="16k">—</div>
+      </div>
+      <div class="quality-card" data-bitrate="12k">
+        <div class="choice-title">אולטרה-חיסכון (12 kbps)</div>
+        <div class="choice-sub">כל 627 השעות ב-~3GB (ב-1.25x רק ~2.5GB!).</div>
+        <div class="meta-pill" style="display:inline-block;margin-top:8px;" data-est-card="12k">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3: Choose Target Drive -->
+  <section class="step-card">
+    <div class="step-head">
+      <span class="step-num">3</span>
+      <div>
+        <h2 class="step-title">מחברים את הנגן / כרטיס הזיכרון ומתחילים</h2>
+        <p class="step-desc">חבר את הנגן, הנוקיה או כרטיס הזיכרון למחשב ולחץ על הכונן שמופיע למטה.</p>
+      </div>
+    </div>
+
+    <div class="drives-bar">
+      <div style="font-size:14px;color:var(--muted);" id="driveHint">כוננים מחוברים שזוהו במחשב:</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-secondary" id="btnRefreshDrives">🔄 רענן כוננים</button>
+        <button class="btn-secondary" id="btnBrowseFolder">📁 בחר תיקייה ידנית</button>
+      </div>
+    </div>
+
+    <div id="drivesArea"></div>
+
+    <div class="dest-options">
+      <label>שם תיקיית היעד בכונן:
+        <input type="text" id="destFolderName" value="שיעורי הרב דוד אמיתי" />
+      </label>
+      <label>
+        <input type="checkbox" id="chkSkipExisting" checked />
+        דלג אוטומטית על שיעורים שכבר קיימים ביעד
+      </label>
+      <label style="color:var(--navy);font-weight:600;">
+        <input type="checkbox" id="chkCopySelf" />
+        💾 העתק גם את התוכנה הניידת לכונן היעד (כדי שיוכלו להמשיך להעתיק ולהתעדכן ממנו — ~132 MB)
+      </label>
+    </div>
+  </section>
+
+</main>
+
+<!-- Sticky Bottom Bar -->
+<footer class="sticky-footer">
+  <div class="footer-inner">
+    <div>
+      <div class="summary-text" id="summaryLine">בחר שיעורים להתחלה...</div>
+      <div id="fitArea"></div>
+    </div>
+    <button class="btn-start" id="btnStart" disabled>התחל העברה לכונן הנבחר ◀</button>
+  </div>
+</footer>
+
+<!-- New Shiurim Auto-Update Modal -->
+<div class="overlay" id="updOverlay">
+  <div class="modal" style="max-width:700px;text-align:right;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:12px;">
+      <h2 style="margin:0;font-size:19px;">✨ עדכון שיעורים חדשים מהרב דוד אמיתי</h2>
+      <button class="btn-secondary" style="padding:5px 12px;font-size:13px;" id="btnCloseUpd">סגור ✕</button>
+    </div>
+    <div id="updBody" style="font-size:14.5px;color:var(--text);max-height:360px;overflow-y:auto;"></div>
+    <div id="updProgressArea" style="display:none;margin-top:12px;">
+      <div class="prog-track"><div class="prog-bar" id="updProgBar"></div></div>
+      <div class="prog-stats" id="updProgStats" style="text-align:center;"></div>
+      <div class="prog-cur" id="updProgCur" style="text-align:center;"></div>
+    </div>
+    <div class="modal-btns" id="updBtns" style="justify-content:flex-end;"></div>
+  </div>
+</div>
+
+<!-- GitHub Software Version Update Modal -->
+<div class="overlay" id="appVerOverlay">
+  <div class="modal" style="max-width:540px;text-align:right;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h2 style="margin:0;">🔄 עדכון גרסת התוכנה (GitHub)</h2>
+      <button class="btn-secondary" id="btnCloseAppVer" style="padding:5px 11px;font-size:13px;">✕</button>
+    </div>
+    <div id="appVerBody" style="font-size:14px;color:var(--text);margin-top:8px;"></div>
+    <div id="appVerProgArea" style="display:none;margin-top:14px;">
+      <div class="prog-track"><div class="prog-bar" id="appVerProgBar"></div></div>
+      <div class="prog-stats" id="appVerProgStats" style="text-align:center;"></div>
+    </div>
+    <div class="modal-btns" id="appVerBtns" style="justify-content:flex-end;"></div>
+  </div>
+</div>
+
+<!-- Progress / Completion Modal -->
+<div class="overlay" id="progOverlay">
+  <div class="modal">
+    <h2 id="modalTitle">מעביר שיעורים לנגן...</h2>
+    <div style="font-size:13.5px;color:var(--muted);" id="modalSub">אנא אל תנתק את הכונן עד לסיום ההעברה.</div>
+    <div class="prog-track"><div class="prog-bar" id="progBar"></div></div>
+    <div class="prog-stats" id="progStats">0 / 0</div>
+    <div class="prog-cur" id="progCur"></div>
+    <div class="modal-btns" id="modalBtns">
+      <button class="btn-danger" id="btnCancelJob">עצור העברה</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let CATALOG = null; // { mains: [ { name, subs: [ { name, files: [ { rel, name, bytes, dur } ] } ], direct_files: [] } ], total_files, total_hours }
+let ALL_FILES = []; // flat list of file objects
+const SELECTED = new Set(); // set of rel paths
+const EXPANDED = new Set(); // preserve open folder/subfolder IDs across re-renders!
+let selectedSpeed = 1.0;
+let selectedBitrate = "original";
+let selectedDrive = null; // { path, label, free_bytes, total_bytes, is_custom }
+let DRIVES = [];
+let pollTimer = null;
+
+function fmtSize(bytes) {
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+  const mb = bytes / (1024 * 1024);
+  if (mb < 1024) return mb.toFixed(0) + " MB";
+  return (mb / 1024).toFixed(2) + " GB";
+}
+
+function fmtHours(sec) {
+  const h = sec / 3600;
+  if (h < 1) return Math.max(1, Math.round(sec / 60)) + " דק'";
+  return h.toFixed(1) + " שע'";
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+const NODE_BY_ID = {};
+
+function collectNodeFiles(node) {
+  const out = [...(node.files || [])];
+  for (const ch of (node.children || [])) out.push(...collectNodeFiles(ch));
+  return out;
+}
+
+function indexNodes(node) {
+  NODE_BY_ID[node.id] = node;
+  for (const ch of (node.children || [])) indexNodes(ch);
+}
+
+async function loadCatalog() {
+  const res = await fetch("/api/catalog?t=" + Date.now(), { cache: "no-store" });
+  CATALOG = await res.json();
+  ALL_FILES = [];
+  for (const k of Object.keys(NODE_BY_ID)) delete NODE_BY_ID[k];
+  for (const m of CATALOG.mains) {
+    indexNodes(m);
+    for (const f of collectNodeFiles(m)) ALL_FILES.push(f);
+  }
+  document.getElementById("heroStats").innerHTML =
+    `מאגר מאומת: <b>${CATALOG.total_files.toLocaleString()}</b> שיעורים • <b>${CATALOG.total_hours.toLocaleString()}</b> שעות לימוד • <b>${CATALOG.total_sheets}</b> דפי מקורות` +
+    `<br/><span style="font-size:12.5px;color:#bfdbfe;">סריקה אחרונה: <b>${esc(CATALOG.last_scan_he || "טרם בוצעה")}</b> • הורדה אחרונה: <b>${esc(CATALOG.last_download_he || "טרם בוצעה")}</b></span>`;
+  renderTree();
+  updateSummary();
+}
+
+function renderNodeHtml(node, depth, q) {
+  const nFiles = collectNodeFiles(node);
+  const nameMatches = !q || node.name.toLowerCase().includes(q);
+  const anyDescMatches = !q || nameMatches || nFiles.some(f => f.path_str.toLowerCase().includes(q));
+  if (!anyDescMatches) return "";
+
+  const selCnt = nFiles.filter(f => SELECTED.has(f.rel)).length;
+  const allSel = nFiles.length > 0 && selCnt === nFiles.length;
+  const someSel = selCnt > 0 && selCnt < nFiles.length;
+  const nDur = nFiles.reduce((a, f) => a + f.dur, 0);
+  const isOpen = Boolean(q) || EXPANDED.has(node.id);
+
+  // If parent folder name itself matches the search query, show all its children unfiltered
+  const childQ = nameMatches ? "" : q;
+  let innerHtml = "";
+  for (const ch of (node.children || [])) {
+    innerHtml += renderNodeHtml(ch, depth + 1, childQ);
+  }
+  for (const f of (node.files || [])) {
+    if (childQ && !f.path_str.toLowerCase().includes(childQ)) continue;
+    innerHtml += `
+      <label class="row-line" style="padding-right:10px;">
+        <input type="checkbox" data-file="${esc(f.rel)}" ${SELECTED.has(f.rel) ? "checked" : ""} />
+        <span class="lbl-file">${esc(f.name)}</span>
+        <span class="meta-pill">${fmtHours(f.dur)}</span>
+      </label>
+    `;
+  }
+
+  const lblCls = depth === 0 ? "lbl-main" : "lbl-sub";
+  const icon = depth === 0 ? "📁 " : "📂 ";
+  const wrapStart = depth === 0 ? `<div class="folder-row">` : `<div>`;
+  return `
+    ${wrapStart}
+      <div class="row-line" data-toggle="${esc(node.id)}">
+        <span class="caret">${isOpen ? "▾" : "◂"}</span>
+        <input type="checkbox" data-node="${esc(node.id)}" ${allSel ? "checked" : ""} data-indet="${someSel}" />
+        <span class="${lblCls}">${icon}${esc(node.name)}</span>
+        <span class="meta-pill">${selCnt ? selCnt + "/" : ""}${nFiles.length} שיעורים • ${fmtHours(nDur)}</span>
+      </div>
+      <div class="children ${isOpen ? "open" : ""}" id="${esc(node.id)}">${innerHtml}</div>
+    </div>
+  `;
+}
+
+function renderTree() {
+  const q = document.getElementById("searchBox").value.trim().toLowerCase();
+  const box = document.getElementById("treeBox");
+  if (!CATALOG) return;
+
+  const html = CATALOG.mains.map(m => renderNodeHtml(m, 0, q)).filter(Boolean);
+  const prevScroll = box.scrollTop;
+  box.innerHTML = html.length ? html.join("") : `<div style="padding:20px;text-align:center;color:var(--muted);">לא נמצאו שיעורים התואמים לחיפוש.</div>`;
+  box.scrollTop = prevScroll;
+
+  box.querySelectorAll('input[data-indet="true"]').forEach(cb => { cb.indeterminate = true; });
+
+  box.querySelectorAll("[data-toggle]").forEach(row => {
+    row.onclick = (e) => {
+      if (e.target.tagName === "INPUT") return;
+      const tid = row.dataset.toggle;
+      const target = document.getElementById(tid);
+      if (!target) return;
+      const isOpen = target.classList.toggle("open");
+      if (isOpen) EXPANDED.add(tid); else EXPANDED.delete(tid);
+      const caret = row.querySelector(".caret");
+      if (caret) caret.textContent = isOpen ? "▾" : "◂";
+    };
+  });
+
+  box.querySelectorAll("input[data-node]").forEach(cb => {
+    cb.onchange = () => {
+      const node = NODE_BY_ID[cb.dataset.node];
+      if (!node) return;
+      for (const f of collectNodeFiles(node)) {
+        if (cb.checked) SELECTED.add(f.rel); else SELECTED.delete(f.rel);
+      }
+      renderTree();
+      updateSummary();
+    };
+  });
+
+  box.querySelectorAll("input[data-file]").forEach(cb => {
+    cb.onchange = () => {
+      if (cb.checked) SELECTED.add(cb.dataset.file); else SELECTED.delete(cb.dataset.file);
+      renderTree();
+      updateSummary();
+    };
+  });
+}
+
+function estimateOutputBytes(origBytes, bitrateOverride) {
+  const br = bitrateOverride || selectedBitrate;
+  const ratioMap = { original: 1.0, "32k": 0.50, "24k": 0.375, "16k": 0.25, "12k": 0.1875 };
+  const brRatio = ratioMap[br] || 1.0;
+  // Faster speed produces a proportionally shorter MP3 -> proportionally smaller file size!
+  const speedRatio = 1.0 / Math.max(0.25, selectedSpeed);
+  return origBytes * brRatio * speedRatio;
+}
+
+function estimateSeconds(totalDurSec, origBytes) {
+  if (selectedBitrate === "original" && Math.abs(selectedSpeed - 1.0) < 0.01) {
+    return Math.max(2, origBytes / (15 * 1024 * 1024));
+  }
+  return Math.max(5, (totalDurSec / Math.max(0.5, selectedSpeed)) / 950);
+}
+
+function fmtEta(sec) {
+  if (sec < 60) return `כ-${Math.max(5, Math.round(sec))} שניות`;
+  const m = Math.round(sec / 60);
+  if (m < 60) return `כ-${m} דקות`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return `כ-${h} שע' ו-${rem} דק'`;
+}
+
+function setSpeed(val) {
+  const clamped = Math.max(0.5, Math.min(4.0, Math.round(val * 100) / 100));
+  selectedSpeed = clamped;
+  const sl = document.getElementById("speedSlider");
+  const inp = document.getElementById("speedInput");
+  if (sl) sl.value = Math.min(3.0, Math.max(0.5, clamped));
+  if (inp) inp.value = clamped.toFixed(2);
+  document.querySelectorAll("#speedGrid .choice-card").forEach(c => {
+    const cs = parseFloat(c.dataset.speed);
+    c.classList.toggle("selected", Math.abs(cs - clamped) < 0.01);
+  });
+  const note = document.getElementById("speedImpactNote");
+  if (note) {
+    if (Math.abs(clamped - 1.0) < 0.01) {
+      note.textContent = "מהירות רגילה (ללא שינוי אורך או נפח)";
+    } else if (clamped > 1.0) {
+      const savePct = Math.round((1 - 1 / clamped) * 100);
+      note.textContent = `במהירות ${clamped}x: מקצר את זמן ההאזנה ומקטין את גודל הקבצים ב-${savePct}%!`;
+    } else {
+      const incPct = Math.round((1 / clamped - 1) * 100);
+      note.textContent = `במהירות ${clamped}x: מאט את הקול ומגדיל את גודל הקבצים ב-${incPct}%`;
+    }
+  }
+  updateSummary();
+}
+
+function updateSummary() {
+  const files = ALL_FILES.filter(f => SELECTED.has(f.rel));
+  const count = files.length;
+  const origBytes = files.reduce((a, f) => a + f.bytes, 0);
+  const totalDur = files.reduce((a, f) => a + f.dur, 0);
+  const adjDur = totalDur / Math.max(0.25, selectedSpeed);
+  const estBytes = estimateOutputBytes(origBytes) + (document.getElementById("chkCopySelf")?.checked ? 132 * 1024 * 1024 : 0);
+  const estSec = estimateSeconds(totalDur, origBytes);
+
+  // Update live speed-adjusted size pill on EVERY quality card!
+  document.querySelectorAll("[data-est-card]").forEach(el => {
+    const br = el.dataset.estCard;
+    if (!count) {
+      el.textContent = "בחר שיעורים לחישוב נפח";
+    } else {
+      el.textContent = `נפח ב-${selectedSpeed}x: ${fmtSize(estimateOutputBytes(origBytes, br))}`;
+    }
+  });
+
+  const sumEl = document.getElementById("summaryLine");
+  const fitEl = document.getElementById("fitArea");
+  const btn = document.getElementById("btnStart");
+
+  if (!count) {
+    sumEl.innerHTML = `לא נבחרו שיעורים עדיין — סמן תיקיות או לחץ על "בחר את כל המאגר".`;
+    fitEl.innerHTML = "";
+    btn.disabled = true;
+    return;
+  }
+
+  const durTxt = Math.abs(selectedSpeed - 1.0) < 0.01
+    ? fmtHours(totalDur)
+    : `${fmtHours(adjDur)} ב-${selectedSpeed}x`;
+
+  sumEl.innerHTML = `נבחרו: <b>${count.toLocaleString()} שיעורים</b> (${durTxt}) • נפח משוער: <b>${fmtSize(estBytes)}</b> • זמן משוער: <b>${fmtEta(estSec)}</b>`;
+
+  if (!selectedDrive) {
+    fitEl.innerHTML = `<span class="fit-pill fit-err">⚠ יש לבחור כונן יעד בשלב 3 לפני ההתחלה</span>`;
+    btn.disabled = true;
+  } else if (selectedDrive.free_bytes > 0 && estBytes > selectedDrive.free_bytes * 0.96) {
+    fitEl.innerHTML = `<span class="fit-pill fit-err">⚠ אין מספיק מקום בכונן (${fmtSize(selectedDrive.free_bytes)} פנוי) — בחר כיווץ גבוה יותר (24k או 16k) או פחות שיעורים</span>`;
+    btn.disabled = true;
+  } else {
+    const freeTxt = selectedDrive.free_bytes > 0 ? ` (${fmtSize(selectedDrive.free_bytes)} פנוי)` : "";
+    fitEl.innerHTML = `<span class="fit-pill fit-ok">✓ מוכן להעברה אל: ${esc(selectedDrive.label || selectedDrive.path)}${freeTxt}</span>`;
+    btn.disabled = false;
+  }
+}
+
+async function loadDrives() {
+  const res = await fetch("/api/drives");
+  const data = await res.json();
+  DRIVES = data.drives || [];
+  // Keep selection if still present
+  if (selectedDrive && !selectedDrive.is_custom) {
+    selectedDrive = DRIVES.find(d => d.path === selectedDrive.path) || null;
+  }
+  if (!selectedDrive && DRIVES.length === 1) {
+    selectedDrive = DRIVES[0];
+  }
+  renderDrives();
+  updateSummary();
+}
+
+function renderDrives() {
+  const area = document.getElementById("drivesArea");
+  const list = [...DRIVES];
+  if (selectedDrive && selectedDrive.is_custom) list.push(selectedDrive);
+
+  if (!list.length) {
+    area.innerHTML = `
+      <div class="no-drives">
+        <b>לא זוהה כרגע נגן, נוקיה או כרטיס זיכרון מחובר למחשב.</b><br/>
+        חבר את הכונן לכניסת USB ולחץ על <b>"🔄 רענן כוננים"</b>, או לחץ <b>"📁 בחר תיקייה ידנית"</b>.
+      </div>`;
+    return;
+  }
+
+  area.innerHTML = `<div class="drives-grid">` + list.map((d, idx) => {
+    const isSel = selectedDrive && selectedDrive.path === d.path;
+    const usedPct = d.total_bytes > 0 ? Math.min(100, Math.round(((d.total_bytes - d.free_bytes) / d.total_bytes) * 100)) : 0;
+    return `
+      <div class="drive-card ${isSel ? "selected" : ""}" data-drive-idx="${idx}">
+        <div class="drive-top">
+          <span>💾 ${esc(d.label || "כונן נשלף")} (${esc(d.path)})</span>
+          <span class="drive-badge">${esc(d.kind_he)}</span>
+        </div>
+        ${d.total_bytes > 0 ? `
+          <div class="space-bar"><div class="space-fill" style="width:${usedPct}%"></div></div>
+          <div class="drive-free">פנוי: <b>${fmtSize(d.free_bytes)}</b> מתוך ${fmtSize(d.total_bytes)}</div>
+        ` : `<div class="drive-free">תיקייה נבחרת: ${esc(d.path)}</div>`}
+      </div>
+    `;
+  }).join("") + `</div>`;
+
+  area.querySelectorAll(".drive-card").forEach(el => {
+    el.onclick = () => {
+      selectedDrive = list[Number(el.dataset.driveIdx)];
+      renderDrives();
+      updateSummary();
+    };
+  });
+}
+
+// Presets
+document.querySelectorAll(".preset-btn").forEach(btn => {
+  btn.onclick = () => {
+    const p = btn.dataset.preset;
+    SELECTED.clear();
+    if (p === "all") {
+      ALL_FILES.forEach(f => SELECTED.add(f.rel));
+    } else if (p === "full") {
+      for (const m of CATALOG.mains) {
+        if (m.name.slice(0, 2) <= "09") collectNodeFiles(m).forEach(f => SELECTED.add(f.rel));
+      }
+    } else if (p === "short") {
+      for (const m of CATALOG.mains) {
+        if (m.name.slice(0, 2) >= "10") collectNodeFiles(m).forEach(f => SELECTED.add(f.rel));
+      }
+    }
+    renderTree();
+    updateSummary();
+  };
+});
+
+document.getElementById("searchBox").oninput = renderTree;
+document.getElementById("btnExpandAll").onclick = () => {
+  for (const node of Object.values(NODE_BY_ID)) {
+    if (node.children && node.children.length > 0) EXPANDED.add(node.id);
+  }
+  renderTree();
+};
+document.getElementById("btnCollapseAll").onclick = () => {
+  EXPANDED.clear();
+  renderTree();
+};
+
+// Speed & quality selectors
+document.querySelectorAll("#speedGrid .choice-card").forEach(c => {
+  c.onclick = () => setSpeed(parseFloat(c.dataset.speed));
+});
+document.getElementById("speedSlider").oninput = (e) => setSpeed(parseFloat(e.target.value));
+document.getElementById("speedInput").oninput = (e) => {
+  const v = parseFloat(e.target.value);
+  if (!isNaN(v) && v >= 0.5 && v <= 4.0) setSpeed(v);
+};
+document.querySelectorAll("#qualityGrid .quality-card").forEach(c => {
+  c.onclick = () => {
+    document.querySelectorAll("#qualityGrid .quality-card").forEach(x => x.classList.remove("selected"));
+    c.classList.add("selected");
+    selectedBitrate = c.dataset.bitrate;
+    updateSummary();
+  };
+});
+
+document.getElementById("btnRefreshDrives").onclick = loadDrives;
+document.getElementById("btnBrowseFolder").onclick = async () => {
+  const res = await fetch("/api/browse_folder");
+  const d = await res.json();
+  if (d.path) {
+    selectedDrive = { path: d.path, label: "תיקייה שנבחרה ידנית", free_bytes: d.free_bytes || 0, total_bytes: d.total_bytes || 0, kind_he: "תיקייה ידנית", is_custom: true };
+    renderDrives();
+    updateSummary();
+  }
+};
+
+document.getElementById("chkCopySelf").onchange = updateSummary;
+
+// Start transfer
+document.getElementById("btnStart").onclick = async () => {
+  const files = Array.from(SELECTED);
+  if (!files.length || !selectedDrive) return;
+  const payload = {
+    files,
+    dest_root: selectedDrive.path,
+    dest_folder_name: document.getElementById("destFolderName").value.trim() || "שיעורי הרב דוד אמיתי",
+    speed: selectedSpeed,
+    bitrate: selectedBitrate,
+    include_txt: document.getElementById("chkTxt").checked,
+    include_pdf: document.getElementById("chkPdf").checked,
+    skip_existing: document.getElementById("chkSkipExisting").checked,
+    copy_self: document.getElementById("chkCopySelf").checked,
+  };
+  document.getElementById("progOverlay").classList.add("show");
+  document.getElementById("modalTitle").textContent = "מעביר שיעורים לכונן...";
+  document.getElementById("modalSub").textContent = "אנא אל תנתק את הנגן או כרטיס הזיכרון עד לסיום ההעברה.";
+  document.getElementById("progBar").style.width = "0%";
+  document.getElementById("modalBtns").innerHTML = `<button class="btn-danger" id="btnCancelJob">עצור העברה</button>`;
+  document.getElementById("btnCancelJob").onclick = () => fetch("/api/cancel", { method: "POST" });
+
+  await fetch("/api/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  pollStatus();
+};
+
+async function pollStatus() {
+  clearTimeout(pollTimer);
+  const res = await fetch("/api/status");
+  const st = await res.json();
+  const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+  document.getElementById("progBar").style.width = pct + "%";
+  document.getElementById("progStats").textContent = `${st.done.toLocaleString()} מתוך ${st.total.toLocaleString()} (${pct}%)` + (st.skipped ? ` • דולגו: ${st.skipped}` : "");
+  document.getElementById("progCur").textContent = st.current_file || "";
+
+  if (st.running) {
+    pollTimer = setTimeout(pollStatus, 500);
+  } else {
+    if (st.cancelled) {
+      document.getElementById("modalTitle").textContent = "ההעברה נעצרה לבקשתך";
+      document.getElementById("modalSub").textContent = `הועברו ${st.ok} קבצים לפני העצירה.`;
+    } else {
+      document.getElementById("modalTitle").textContent = "✅ ההעברה הושלמה בהצלחה!";
+      document.getElementById("modalSub").textContent =
+        `הועברו ${st.ok.toLocaleString()} קבצים` +
+        (st.skipped ? ` (${st.skipped} כבר היו קיימים)` : "") +
+        (st.sheets_copied ? ` + ${st.sheets_copied} דפי מקורות` : "") +
+        (st.app_copied ? ` + התוכנה הניידת` : "") +
+        (st.failed ? ` • שגיאות: ${st.failed}` : "") +
+        `. כעת ניתן לנתק את הנגן בבטחה.`;
+    }
+    document.getElementById("modalBtns").innerHTML = `
+      <button class="btn-secondary" id="btnOpenTarget">📂 פתח את תיקיית היעד</button>
+      <button class="btn-start" style="padding:10px 24px;font-size:15px;" id="btnCloseModal">סיום</button>
+    `;
+    document.getElementById("btnOpenTarget").onclick = () => fetch("/api/open_target", { method: "POST" });
+    document.getElementById("btnCloseModal").onclick = () => {
+      document.getElementById("progOverlay").classList.remove("show");
+      loadDrives();
+    };
+  }
+}
+
+document.getElementById("btnShutdown").onclick = async () => {
+  try { await fetch("/api/shutdown", { method: "POST" }); } catch (e) {}
+  document.body.innerHTML = `<div style="text-align:center;padding:80px 20px;font-family:Segoe UI,Arial;">
+    <h2 style="color:#14335c;">התוכנה נסגרה בצורה מסודרת.</h2>
+    <p style="color:#5b6b7f;">ניתן לסגור כעת את החלון ולנתק את הדיסק-און-קי בבטחה.</p>
+  </div>`;
+  window.close();
+};
+
+// --- New Shiurim Auto-Updater UI ---
+let FOUND_UPDATES = [];
+let updPollTimer = null;
+const MAIN_FOLDER_CHOICES = [
+  "01 - חומש בראשית", "02 - חומש שמות", "03 - חומש ויקרא", "04 - חומש במדבר", "05 - חומש דברים",
+  "06 - מועדים ומעגל השנה", "07 - סיפורי מעשיות וחסידות", "08 - אמונה מחשבה וזוגיות",
+  "09 - התוועדויות ושיחות מלאות", "10 - הלכה יומית (קצרים)", "11 - צו וזירוז ופניני חסידות (קצרים)",
+  "12 - חיזוקים קצרים בפרשה ובמועדים"
+];
+
+document.getElementById("btnCloseUpd").onclick = () => {
+  document.getElementById("updOverlay").classList.remove("show");
+};
+document.getElementById("bgUpdPill").onclick = () => {
+  document.getElementById("updOverlay").classList.add("show");
+};
+
+document.getElementById("btnCheckUpdates").onclick = async () => {
+  document.getElementById("updOverlay").classList.add("show");
+  try {
+    const curUpd = await (await fetch("/api/update_status?t=" + Date.now(), { cache: "no-store" })).json();
+    if (curUpd && curUpd.running) {
+      document.getElementById("updProgressArea").style.display = "block";
+      document.getElementById("updBody").innerHTML = `<div style="padding:14px;text-align:center;color:var(--navy);font-weight:600;">⬇ הורדת שיעורים חדשים פועלת כעת...</div>`;
+      document.getElementById("updBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('updOverlay').classList.remove('show')">⬇ המשך הורדה ברקע (מזער חלון)</button>`;
+      pollUpdStatus();
+      return;
+    }
+  } catch (e) {}
+  document.getElementById("updProgressArea").style.display = "block";
+  document.getElementById("updProgBar").style.width = "0%";
+  document.getElementById("updProgStats").textContent = "0% מהסריקה הושלמו";
+  document.getElementById("updProgCur").textContent = "מתחבר לערוצי הישיבה...";
+  const histLine = CATALOG
+    ? `<div style="margin-bottom:8px;padding:8px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--border);font-size:13px;color:var(--muted);">סריקה אחרונה: <b>${esc(CATALOG.last_scan_he)}</b> • הורדה אחרונה: <b>${esc(CATALOG.last_download_he)}</b></div>`
+    : "";
+  document.getElementById("updBody").innerHTML = histLine + `<div style="padding:14px;text-align:center;color:var(--muted);">🔍 סורק כעת את ערוצי הישיבה ואתר אלון מורה אחר שיעורים חדשים...</div>`;
+  document.getElementById("updBtns").innerHTML = "";
+  try {
+    await fetch("/api/start_scan", { method: "POST" });
+    pollScanStatus(histLine);
+  } catch (e) {
+    document.getElementById("updProgressArea").style.display = "none";
+    document.getElementById("updBody").innerHTML = `<div style="padding:20px;text-align:center;color:var(--red);">לא ניתן להתחבר כרגע לאינטרנט. ודא שהמחשב מחובר ונסה שוב.</div>`;
+  }
+};
+
+async function pollScanStatus(histLine) {
+  try {
+    const res = await fetch("/api/scan_status?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const st = await res.json();
+    document.getElementById("updProgBar").style.width = (st.pct || 0) + "%";
+    document.getElementById("updProgStats").textContent = `${st.pct || 0}% מהסריקה הושלמו (${st.done || 0} מתוך ${st.total || 6} מקורות)`;
+    document.getElementById("updProgCur").textContent = st.current || "";
+    if (st.running) {
+      setTimeout(() => pollScanStatus(histLine), 250);
+      return;
+    }
+    document.getElementById("updProgressArea").style.display = "none";
+    const data = st.result || { items: [], checked_channels: 6 };
+    FOUND_UPDATES = data.items || [];
+    loadCatalog(); // refresh last_scan_he in header!
+    const updatedHist = `<div style="margin-bottom:10px;padding:8px 12px;border-radius:8px;background:#f8fafc;border:1px solid var(--border);font-size:13px;color:var(--muted);">סריקה אחרונה: <b>${esc(data.last_scan_he || "היום")}</b> • הורדה אחרונה: <b>${esc(data.last_download_he || (CATALOG ? CATALOG.last_download_he : "טרם בוצעה"))}</b></div>`;
+
+    if (!FOUND_UPDATES.length) {
+      document.getElementById("updBody").innerHTML = updatedHist + `
+        <div style="padding:22px;text-align:center;">
+          <div style="font-size:28px;margin-bottom:6px;">✅</div>
+          <div style="font-weight:700;color:var(--green);font-size:16px;">המאגר שלך מעודכן לחלוטין!</div>
+          <div style="color:var(--muted);font-size:13.5px;margin-top:4px;">נסרקו 100% מ-${data.checked_channels} המקורות הרשמיים — לא נמצאו שיעורים חדשים שחסרים בדיסק-און-קי.</div>
+        </div>`;
+      document.getElementById("updBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('updOverlay').classList.remove('show')">סגור</button>`;
+      return;
+    }
+    const folderChoices = (CATALOG && CATALOG.mains && CATALOG.mains.length)
+      ? Array.from(new Set([...CATALOG.mains.map(f => f.name), ...MAIN_FOLDER_CHOICES]))
+      : MAIN_FOLDER_CHOICES;
+    document.getElementById("updBody").innerHTML = updatedHist + `
+      <div style="margin-bottom:10px;font-weight:700;color:var(--navy);">נמצאו ${FOUND_UPDATES.length} שיעורים חדשים של הרב דוד אמיתי:</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${FOUND_UPDATES.map((it, i) => {
+          const durTxt = it.duration_sec > 0 ? fmtHours(it.duration_sec) : "לא ידוע";
+          const kindBadge = it.is_short
+            ? `<span class="meta-pill" style="background:#fef3c7;color:#92400e;">⚡ קצר (${durTxt})</span>`
+            : `<span class="meta-pill" style="background:#dbeafe;color:#1e3a8a;">📘 שיעור מלא (${durTxt})</span>`;
+          const subPretty = it.subfolder ? it.subfolder.replace(/\//g, " › ") : "";
+          return `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#fcfcfd;">
+            <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;font-weight:700;font-size:14.5px;">
+              <input type="checkbox" class="upd-chk" data-idx="${i}" checked style="width:18px;height:18px;accent-color:var(--navy);" />
+              <span>${esc(it.clean_title)}</span>
+              ${kindBadge}
+              <span class="meta-pill">${it.source === "youtube" ? "YouTube" : "אלון מורה"} • ${esc(it.date || "")}</span>
+            </label>
+            <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);">
+              <span>תיקייה מוצעת אוטומטית:</span>
+              <select class="upd-mf" data-idx="${i}" style="padding:4px 8px;border-radius:6px;border:1px solid var(--border);font-size:13px;">
+                ${folderChoices.map(m => `<option value="${esc(m)}" ${m === it.main_folder ? "selected" : ""}>${esc(m)}</option>`).join("")}
+              </select>
+              ${subPretty ? `<span>› <b>${esc(subPretty)}</b></span>` : ""}
+              ${it.pdf_url ? `<span class="meta-pill" style="background:var(--gold-soft);color:#92400e;">📄 כולל דף מקורות PDF</span>` : ""}
+            </div>
+          </div>`;
+        }).join("")}
+      </div>`;
+    document.getElementById("updBtns").innerHTML = `
+      <button class="btn-secondary" onclick="document.getElementById('updOverlay').classList.remove('show')">ביטול</button>
+      <button class="btn-start" id="btnStartUpd" style="padding:10px 22px;font-size:15px;">⬇ הורד והוסף למאגר (${FOUND_UPDATES.length})</button>
+    `;
+    document.getElementById("btnStartUpd").onclick = startDownloadUpdates;
+  } catch (err) {
+    document.getElementById("updProgressArea").style.display = "none";
+    document.getElementById("updBody").innerHTML = `<div style="padding:20px;text-align:center;color:var(--red);">שגיאה בבדיקת העדכונים (${esc(err.message)}). סגור ופתח מחדש את התוכנה ונסה שוב.</div>`;
+  }
+}
+
+async function startDownloadUpdates() {
+  const chosen = [];
+  document.querySelectorAll(".upd-chk").forEach(cb => {
+    if (!cb.checked) return;
+    const idx = Number(cb.dataset.idx);
+    const it = { ...FOUND_UPDATES[idx] };
+    const mfSel = document.querySelector(`.upd-mf[data-idx="${idx}"]`);
+    if (mfSel && mfSel.value !== it.main_folder) {
+      it.main_folder = mfSel.value;
+      it.subfolder = "";
+    }
+    chosen.push(it);
+  });
+  if (!chosen.length) return;
+  document.getElementById("updBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('updOverlay').classList.remove('show')">⬇ המשך הורדה ברקע (מזער חלון)</button>`;
+  document.getElementById("updProgressArea").style.display = "block";
+  document.getElementById("updProgBar").style.width = "2%";
+  document.getElementById("updProgStats").textContent = `הורדו 0 מתוך ${chosen.length} (0%)`;
+  document.getElementById("updProgCur").textContent = "מתחיל הורדת שיעורים חדשים...";
+  document.getElementById("updBody").innerHTML = `<div style="padding:14px;text-align:center;color:var(--muted);font-size:13.5px;">מוריד את השיעורים שנבחרו, משפר איכות שמע (Level 1+) ומטמיע עטיפות לנוקיה. ניתן למזער ולהמשיך לעבוד ברקע.</div>`;
+  try {
+    const startRes = await fetch("/api/download_updates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: chosen }),
+    });
+    if (!startRes.ok && startRes.status !== 409) {
+      throw new Error("HTTP " + startRes.status);
+    }
+    pollUpdStatus();
+  } catch (err) {
+    document.getElementById("updProgressArea").style.display = "none";
+    document.getElementById("updBody").innerHTML = `<div style="padding:20px;text-align:center;color:var(--red);font-weight:700;">שגיאה בהפעלת ההורדה: ${esc(err.message)}</div>`;
+    document.getElementById("updBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('updOverlay').classList.remove('show')">סגור</button>`;
+  }
+}
+
+async function pollUpdStatus() {
+  clearTimeout(updPollTimer);
+  try {
+    const res = await fetch("/api/update_status?t=" + Date.now(), { cache: "no-store" });
+    const st = await res.json();
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("updProgBar").style.width = Math.max(pct, st.running ? 4 : 0) + "%";
+    document.getElementById("updProgStats").textContent = `הורדו ${st.done} מתוך ${st.total} (${pct}%)`;
+    document.getElementById("updProgCur").textContent = st.current || "";
+    const pill = document.getElementById("bgUpdPill");
+    if (st.running) {
+      pill.style.display = "inline-block";
+      pill.textContent = `⬇ מוריד ברקע: ${st.done}/${st.total} (${pct}%)`;
+      updPollTimer = setTimeout(pollUpdStatus, 700);
+    } else {
+      pill.style.display = "none";
+      document.getElementById("updProgressArea").style.display = "none";
+      const allFailed = st.ok === 0 && st.failed > 0;
+      const icon = allFailed ? "⚠️" : "✅";
+      const titleColor = allFailed ? "var(--red)" : "var(--green)";
+      const titleMsg = allFailed
+        ? `ההורדה נכשלה (${st.failed} שיעורים לא ירדו).`
+        : `העדכון הושלם! נוספו ${st.ok} שיעורים חדשים למאגר (עם שיפור Level 1+, דפי מקורות ועטיפות נוקיה).`;
+      const errListHtml = (st.errors && st.errors.length)
+        ? `<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12.5px;text-align:right;max-height:150px;overflow-y:auto;">
+             <div style="font-weight:700;margin-bottom:4px;">פירוט שגיאות (${st.failed}):</div>
+             ${st.errors.map(e => `<div style="margin-bottom:3px;">• ${esc(e)}</div>`).join("")}
+           </div>`
+        : "";
+      document.getElementById("updBody").innerHTML = `
+        <div style="padding:18px;text-align:center;">
+          <div style="font-size:28px;margin-bottom:4px;">${icon}</div>
+          <div style="font-weight:700;color:${titleColor};font-size:15.5px;">${titleMsg}</div>
+          ${errListHtml}
+        </div>`;
+      document.getElementById("updBtns").innerHTML = `<button class="btn-start" style="padding:9px 22px;font-size:14.5px;" onclick="document.getElementById('updOverlay').classList.remove('show')">סיום ורענון הרשימה</button>`;
+      loadCatalog();
+    }
+  } catch (e) {
+    updPollTimer = setTimeout(pollUpdStatus, 1200);
+  }
+}
+
+// --- GitHub Software Version Self-Updater UI ---
+let LATEST_APP_REL = null;
+let appVerPollTimer = null;
+
+document.getElementById("btnCloseAppVer").onclick = () => {
+  document.getElementById("appVerOverlay").classList.remove("show");
+};
+
+async function checkAppVersionSilently() {
+  try {
+    const res = await fetch("/api/check_app_update?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return;
+    const info = await res.json();
+    if (info && info.ok && info.has_update) {
+      LATEST_APP_REL = info;
+      document.getElementById("appUpdBannerTitle").textContent =
+        `🚀 זמינה גרסה חדשה של התוכנה: v${info.remote_version} (מותקן כעת: v${info.local_version})`;
+      const firstLine = (info.release_notes || "שיפורי ביצועים ותיקוני באגים").split(/\r?\n/)[0];
+      document.getElementById("appUpdBannerNotes").textContent = firstLine;
+      document.getElementById("appUpdBanner").style.display = "block";
+      const verBtn = document.getElementById("btnCheckAppVer");
+      verBtn.style.background = "#16a34a";
+      verBtn.style.borderColor = "#86efac";
+      verBtn.style.fontWeight = "700";
+      verBtn.textContent = `🚀 עדכון זמין (v${info.remote_version})`;
+    }
+  } catch (e) {}
+}
+
+function showAppUpdateModal(info) {
+  document.getElementById("appVerOverlay").classList.add("show");
+  document.getElementById("appVerProgArea").style.display = "none";
+  if (!info.ok) {
+    document.getElementById("appVerBody").innerHTML = `
+      <div style="padding:14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:var(--red);">
+        <b>לא ניתן לבדוק עדכוני גרסה כרגע:</b><br>${esc(info.error || "בדוק חיבור לאינטרנט")}
+      </div>`;
+    document.getElementById("appVerBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('appVerOverlay').classList.remove('show')">סגור</button>`;
+    return;
+  }
+  if (!info.has_update) {
+    document.getElementById("appVerBody").innerHTML = `
+      <div style="padding:18px;text-align:center;">
+        <div style="font-size:28px;margin-bottom:6px;">✅</div>
+        <div style="font-weight:700;color:var(--green);font-size:16px;">התוכנה מעודכנת לגרסה החדשה ביותר (v${esc(info.local_version)})!</div>
+        <div style="color:var(--muted);font-size:13px;margin-top:6px;">מאגר עדכונים מחובר: <code>${esc(info.repo)}</code></div>
+      </div>`;
+    document.getElementById("appVerBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('appVerOverlay').classList.remove('show')">סגור</button>`;
+    return;
+  }
+  LATEST_APP_REL = info;
+  const szMb = info.asset_size > 0 ? (info.asset_size / (1024 * 1024)).toFixed(1) + " MB" : "";
+  const notesHtml = info.release_notes
+    ? `<div style="margin-top:10px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border);border-radius:8px;font-size:13px;white-space:pre-wrap;max-height:150px;overflow-y:auto;">${esc(info.release_notes)}</div>`
+    : "";
+  document.getElementById("appVerBody").innerHTML = `
+    <div style="padding:6px 2px;">
+      <div style="font-weight:700;color:var(--navy);font-size:15.5px;">נמצאה גרסה חדשה ב-GitHub: <span style="color:var(--green);">v${esc(info.remote_version)}</span></div>
+      <div style="font-size:13px;color:var(--muted);margin-top:3px;">גרסה נוכחית: v${esc(info.local_version)} ${info.published_at ? "• פורסם: " + esc(info.published_at) : ""} ${szMb ? "• גודל: " + szMb : ""}</div>
+      ${notesHtml}
+    </div>`;
+  document.getElementById("appVerBtns").innerHTML = `
+    <button class="btn-secondary" onclick="document.getElementById('appVerOverlay').classList.remove('show')">אחר כך</button>
+    <button class="btn-start" id="btnConfirmAppUpd" style="padding:9px 20px;font-size:14.5px;">🚀 הורד, עדכן והפעל מחדש</button>
+  `;
+  document.getElementById("btnConfirmAppUpd").onclick = startAppSelfUpdate;
+}
+
+document.getElementById("btnCheckAppVer").onclick = async () => {
+  document.getElementById("appVerOverlay").classList.add("show");
+  document.getElementById("appVerProgArea").style.display = "none";
+  document.getElementById("appVerBody").innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);">🔍 בודק מול GitHub Releases אם פורסמה גרסה חדשה של התוכנה...</div>`;
+  document.getElementById("appVerBtns").innerHTML = "";
+  try {
+    const res = await fetch("/api/check_app_update?t=" + Date.now(), { cache: "no-store" });
+    const info = await res.json();
+    showAppUpdateModal(info);
+  } catch (e) {
+    showAppUpdateModal({ ok: false, error: "אין חיבור לאינטרנט או ששרת GitHub אינו זמין כרגע." });
+  }
+};
+
+document.getElementById("btnBannerInstallAppUpd").onclick = () => {
+  if (LATEST_APP_REL) {
+    showAppUpdateModal(LATEST_APP_REL);
+    startAppSelfUpdate();
+  }
+};
+
+async function startAppSelfUpdate() {
+  if (!LATEST_APP_REL || !LATEST_APP_REL.download_url) return;
+  document.getElementById("btnCloseAppVer").style.display = "none";
+  document.getElementById("appVerBtns").innerHTML = "";
+  document.getElementById("appVerProgArea").style.display = "block";
+  document.getElementById("appVerProgBar").style.width = "4%";
+  document.getElementById("appVerProgStats").textContent = "מתחיל הורדת גרסה חדשה מ-GitHub...";
+  document.getElementById("appVerBody").innerHTML = `
+    <div style="padding:10px;text-align:center;color:var(--navy);font-weight:600;">
+      מוריד ומאמת חתימת אבטחה של גרסה v${esc(LATEST_APP_REL.remote_version)}... אנא המתן מספר שניות.
+    </div>`;
+  try {
+    const r = await fetch("/api/apply_app_update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(LATEST_APP_REL),
+    });
+    if (!r.ok && r.status !== 409) throw new Error("HTTP " + r.status);
+    pollAppSelfUpdate();
+  } catch (e) {
+    document.getElementById("btnCloseAppVer").style.display = "inline-block";
+    document.getElementById("appVerProgArea").style.display = "none";
+    document.getElementById("appVerBody").innerHTML = `<div style="padding:16px;text-align:center;color:var(--red);font-weight:700;">שגיאה בהפעלת העדכון: ${esc(e.message)}</div>`;
+    document.getElementById("appVerBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('appVerOverlay').classList.remove('show')">סגור</button>`;
+  }
+}
+
+async function pollAppSelfUpdate() {
+  clearTimeout(appVerPollTimer);
+  try {
+    const res = await fetch("/api/app_update_status?t=" + Date.now(), { cache: "no-store" });
+    const st = await res.json();
+    document.getElementById("appVerProgBar").style.width = (st.pct || 5) + "%";
+    document.getElementById("appVerProgStats").textContent = st.message || "";
+    if (st.phase === "downloading" || st.running) {
+      appVerPollTimer = setTimeout(pollAppSelfUpdate, 350);
+      return;
+    }
+    if (st.phase === "error") {
+      document.getElementById("btnCloseAppVer").style.display = "inline-block";
+      document.getElementById("appVerProgArea").style.display = "none";
+      document.getElementById("appVerBody").innerHTML = `<div style="padding:16px;text-align:center;color:var(--red);font-weight:700;">⚠️ ${esc(st.error || "העדכון נכשל")}</div>`;
+      document.getElementById("appVerBtns").innerHTML = `<button class="btn-secondary" onclick="document.getElementById('appVerOverlay').classList.remove('show')">סגור</button>`;
+      return;
+    }
+    if (st.phase === "restarting") {
+      document.getElementById("appVerProgBar").style.width = "100%";
+      document.getElementById("appVerBody").innerHTML = `
+        <div style="padding:20px;text-align:center;">
+          <div style="font-size:30px;margin-bottom:6px;">✅</div>
+          <div style="font-weight:700;color:var(--green);font-size:16px;">העדכון הותקן בהצלחה!</div>
+          <div style="color:var(--muted);font-size:13.5px;margin-top:6px;">החלון הנוכחי ייסגר והגרסה החדשה תיפתח אוטומטית תוך שנייה...</div>
+        </div>`;
+      setTimeout(() => { window.close(); }, 1400);
+    }
+  } catch (e) {
+    // Server already shut down to swap EXE!
+    document.getElementById("appVerProgBar").style.width = "100%";
+    document.getElementById("appVerBody").innerHTML = `
+      <div style="padding:20px;text-align:center;">
+        <div style="font-size:30px;margin-bottom:6px;">✅</div>
+        <div style="font-weight:700;color:var(--green);font-size:16px;">מפעיל כעת את הגרסה החדשה...</div>
+      </div>`;
+    setTimeout(() => { window.close(); }, 1000);
+  }
+}
+
+loadCatalog();
+loadDrives();
+setTimeout(checkAppVersionSilently, 900);
+</script>
+</body>
+</html>

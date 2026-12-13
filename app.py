@@ -1,0 +1,854 @@
+r"""
+Portable Transfer & Compression App for Rav David Amitai's Shiurim Archive.
+Designed to run directly from a USB flash drive on any Windows 10/11 PC
+with ZERO installation (bundles UI + portrait + uses portable _bin\ffmpeg.exe).
+"""
+import base64
+import ctypes
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from mutagen.id3 import ID3, ID3NoHeaderError
+import self_updater
+import updater
+
+# ---------------------------------------------------------------------------
+# Path resolution (works both frozen via PyInstaller and running from .py)
+# ---------------------------------------------------------------------------
+def get_bundle_dir() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parent
+
+
+def get_archive_root() -> Path:
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        return exe_dir
+    # Dev mode fallback
+    default_root = Path(r"C:\Users\User\Downloads\כל שיעורי הרב דוד אמיתי")
+    if default_root.exists():
+        return default_root
+    return Path.cwd()
+
+
+def find_bin_dir(archive_root: Path) -> Path | None:
+    """Dynamically locate _bin even if '00 - קטלוג מלא וחיפוש מהיר' was renamed."""
+    direct = archive_root / "_bin"
+    if direct.is_dir():
+        return direct
+    for child in archive_root.iterdir():
+        if child.is_dir():
+            cand = child / "_bin"
+            if cand.is_dir() and ((cand / "ffmpeg.exe").exists() or (cand / "yt-dlp.exe").exists()):
+                return cand
+    return None
+
+
+def find_ffmpeg(archive_root: Path) -> str:
+    bdir = find_bin_dir(archive_root)
+    candidates = []
+    if bdir:
+        candidates.append(bdir / "ffmpeg.exe")
+    candidates += [
+        Path(sys.executable).resolve().parent / "_bin" / "ffmpeg.exe",
+        get_bundle_dir() / "ffmpeg.exe",
+    ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    which = shutil.which("ffmpeg")
+    return which or "ffmpeg"
+
+
+def find_ytdlp(archive_root: Path) -> str:
+    bdir = find_bin_dir(archive_root)
+    candidates = []
+    if bdir:
+        candidates.append(bdir / "yt-dlp.exe")
+    candidates.append(Path(sys.executable).resolve().parent / "_bin" / "yt-dlp.exe")
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return shutil.which("yt-dlp") or "yt-dlp"
+
+
+ARCHIVE_ROOT = get_archive_root()
+BUNDLE_DIR = get_bundle_dir()
+FFMPEG_BIN = find_ffmpeg(ARCHIVE_ROOT)
+YTDLP_BIN = find_ytdlp(ARCHIVE_ROOT)
+
+CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+# ---------------------------------------------------------------------------
+# Windows native removable drive detection (instant, zero console popups)
+# ---------------------------------------------------------------------------
+def list_target_drives() -> list[dict]:
+    drives = []
+    if os.name != "nt":
+        return drives
+
+    k32 = ctypes.windll.kernel32
+    bitmask = k32.GetLogicalDrives()
+    src_drive = str(ARCHIVE_ROOT.resolve())[:2].upper()
+
+    for i in range(26):
+        if not (bitmask & (1 << i)):
+            continue
+        letter = chr(65 + i)
+        root_str = f"{letter}:\\"
+        dtype = k32.GetDriveTypeW(root_str)
+        # 2 = DRIVE_REMOVABLE (USB flash / SD card / Nokia / MP3 player)
+        # 3 = DRIVE_FIXED (show only non-C external/secondary drives)
+        if dtype not in (2, 3):
+            continue
+        if letter == "C":
+            continue
+        if f"{letter}:" == src_drive and dtype == 2:
+            # Never list the source USB drive itself as a target!
+            continue
+
+        vol_buf = ctypes.create_unicode_buffer(261)
+        fs_buf = ctypes.create_unicode_buffer(261)
+        ok_vol = k32.GetVolumeInformationW(
+            root_str, vol_buf, 261, None, None, None, fs_buf, 261
+        )
+        if not ok_vol:
+            # Empty card reader slot with no media inserted
+            continue
+
+        free_bytes = ctypes.c_ulonglong(0)
+        total_bytes = ctypes.c_ulonglong(0)
+        k32.GetDiskFreeSpaceExW(
+            root_str, None, ctypes.byref(total_bytes), ctypes.byref(free_bytes)
+        )
+        if total_bytes.value <= 0:
+            continue
+
+        label = vol_buf.value.strip() or ("כונן נשלף" if dtype == 2 else "כונן חיצוני")
+        kind_he = "כונן נשלף / נגן (מומלץ)" if dtype == 2 else "כונן נוסף"
+        drives.append({
+            "path": root_str,
+            "label": label,
+            "kind_he": kind_he,
+            "is_removable": dtype == 2,
+            "free_bytes": free_bytes.value,
+            "total_bytes": total_bytes.value,
+        })
+
+    # Removable drives first
+    drives.sort(key=lambda d: (0 if d["is_removable"] else 1, d["path"]))
+    return drives
+
+
+def browse_folder_dialog() -> dict:
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        folder = filedialog.askdirectory(title="בחר תיקיית יעד להעברת השיעורים")
+        root.destroy()
+        if not folder:
+            return {"path": ""}
+        p = Path(folder)
+        free_b, total_b = 0, 0
+        try:
+            usage = shutil.disk_usage(p)
+            free_b, total_b = usage.free, usage.total
+        except Exception:
+            pass
+        return {"path": str(p), "free_bytes": free_b, "total_bytes": total_b}
+    except Exception:
+        return {"path": ""}
+
+
+# ---------------------------------------------------------------------------
+# Fast Archive Indexer (0.15s even on slow USB flash drives!)
+# ---------------------------------------------------------------------------
+def _scan_node(dir_path: Path, node_id: str) -> tuple[dict | None, int, float]:
+    """Recursively scan any folder depth (1, 2, 3, 4+ levels) for MP3s, skipping shortcuts & source sheets."""
+    files = []
+    children = []
+    cnt = 0
+    dur_sum = 0.0
+
+    for entry in sorted(dir_path.iterdir(), key=lambda p: p.name):
+        if entry.is_file() and entry.suffix.lower() == ".mp3" and not entry.name.endswith(".l1p.mp3"):
+            sz = entry.stat().st_size
+            dur = max(5.0, sz / 8000.0)
+            rel_str = str(entry.relative_to(ARCHIVE_ROOT)).replace("\\", "/")
+            files.append({
+                "rel": rel_str,
+                "name": entry.stem,
+                "path_str": rel_str,
+                "bytes": sz,
+                "dur": round(dur),
+            })
+            cnt += 1
+            dur_sum += dur
+        elif entry.is_dir():
+            if entry.name == "דפי מקורות" or "קיצורי דרך" in entry.name:
+                continue
+            child_node, c_cnt, c_dur = _scan_node(entry, f"{node_id}_{len(children)}")
+            if child_node:
+                children.append(child_node)
+                cnt += c_cnt
+                dur_sum += c_dur
+
+    if not files and not children:
+        return (None, 0, 0.0)
+    return ({"id": node_id, "name": dir_path.name, "children": children, "files": files}, cnt, dur_sum)
+
+
+def build_catalog_payload() -> dict:
+    mains = []
+    total_files = 0
+    total_dur = 0.0
+    skip_dirs = {"_bin", "System Volume Information", "$RECYCLE.BIN"}
+
+    for mdir in sorted(ARCHIVE_ROOT.iterdir(), key=lambda p: p.name):
+        if not mdir.is_dir():
+            continue
+        if mdir.name in skip_dirs or mdir.name.startswith((".", "_", "$")):
+            continue
+        if "דפי מקורות" in mdir.name or "קיצורי דרך" in mdir.name:
+            continue
+        node, cnt, dur = _scan_node(mdir, f"n_{len(mains)}")
+        if node and cnt > 0:
+            mains.append(node)
+            total_files += cnt
+            total_dur += dur
+
+    # Dynamically count unique PDFs in any top-level 'דפי מקורות' folder
+    total_sheets = 0
+    for d in ARCHIVE_ROOT.iterdir():
+        if d.is_dir() and "דפי מקורות" in d.name:
+            total_sheets = len(list(d.rglob("*.pdf")))
+            break
+
+    hist = updater.get_sync_history(ARCHIVE_ROOT)
+    return {
+        "app_version": self_updater.APP_VERSION,
+        "github_repo": self_updater.get_github_repo(ARCHIVE_ROOT),
+        "archive_root": str(ARCHIVE_ROOT),
+        "mains": mains,
+        "total_files": total_files,
+        "total_hours": round(total_dur / 3600.0, 1),
+        "total_sheets": total_sheets,
+        **hist,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Parallel Conversion & Transfer Engine
+# ---------------------------------------------------------------------------
+job_lock = threading.Lock()
+job_cancel = threading.Event()
+job_state = {
+    "running": False,
+    "cancelled": False,
+    "total": 0,
+    "done": 0,
+    "ok": 0,
+    "skipped": 0,
+    "failed": 0,
+    "sheets_copied": 0,
+    "current_file": "",
+    "target_dir": "",
+}
+
+
+def copy_id3_tags(src_mp3: Path, dst_mp3: Path):
+    """Preserve 100% of Nokia 235 ID3v2.3 tags + 300x300 Baseline JPEG APIC cover art."""
+    try:
+        src_tags = ID3(str(src_mp3))
+    except ID3NoHeaderError:
+        return
+    dst_tags = ID3()
+    for frame in src_tags.values():
+        dst_tags.add(frame)
+    dst_tags.save(str(dst_mp3), v1=0, v2_version=3)
+
+
+def build_atempo_chain(speed: float) -> str:
+    """Chain FFmpeg atempo filters so any speed (e.g. 0.5x..4.0x) is valid."""
+    speed = max(0.25, min(4.0, speed))
+    parts = []
+    cur = speed
+    while cur > 2.0:
+        parts.append("atempo=2.0")
+        cur /= 2.0
+    while cur < 0.5:
+        parts.append("atempo=0.5")
+        cur /= 0.5
+    parts.append(f"atempo={cur:.4f}")
+    return ",".join(parts)
+
+
+def process_one_file(
+    rel_path: str,
+    target_base: Path,
+    speed: float,
+    bitrate: str,
+    skip_existing: bool,
+) -> tuple[str, str]:
+    if job_cancel.is_set():
+        return ("cancelled", rel_path)
+
+    src = ARCHIVE_ROOT / rel_path
+    dst = target_base / rel_path
+    dst.parent.mkdir(parents=True, exist_ok=True)
+
+    if skip_existing and dst.exists() and dst.stat().st_size > 10_000:
+        return ("skipped", src.name)
+
+    # Fast direct copy when no speed or bitrate change!
+    if bitrate == "original" and abs(speed - 1.0) < 0.01:
+        tmp_dst = dst.with_suffix(".tmp_copy")
+        try:
+            shutil.copy2(str(src), str(tmp_dst))
+            tmp_dst.replace(dst)
+            return ("ok", src.name)
+        except Exception as e:
+            tmp_dst.unlink(missing_ok=True)
+            return (f"err:{e}", src.name)
+
+    # Re-encode with FFmpeg (fast speech mode: compression_level 7) + preserve ID3v2.3 cover!
+    tmp_out = dst.with_suffix(".tmp.mp3")
+    tmp_out.unlink(missing_ok=True)
+
+    cmd = [FFMPEG_BIN, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-vn"]
+    if abs(speed - 1.0) >= 0.01:
+        cmd += ["-af", build_atempo_chain(speed)]
+
+    if bitrate == "original":
+        cmd += ["-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "64k", "-compression_level", "7"]
+    elif bitrate == "48k":
+        cmd += ["-ac", "1", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "48k", "-compression_level", "7"]
+    elif bitrate == "32k":
+        cmd += ["-ac", "1", "-ar", "22050", "-c:a", "libmp3lame", "-b:a", "32k", "-compression_level", "7"]
+    elif bitrate == "24k":
+        cmd += ["-ac", "1", "-ar", "22050", "-c:a", "libmp3lame", "-abr", "1", "-b:a", "24k", "-compression_level", "7"]
+    elif bitrate == "16k":
+        cmd += ["-ac", "1", "-ar", "22050", "-c:a", "libmp3lame", "-b:a", "16k", "-compression_level", "7"]
+    else:  # 12k ultra-compact speech (~3 GB for entire 627h archive!)
+        cmd += ["-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-abr", "1", "-b:a", "12k", "-compression_level", "7"]
+
+    cmd += ["-map_metadata", "-1", str(tmp_out)]
+
+    try:
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=CREATE_NO_WINDOW,
+        )
+        if res.returncode != 0 or not tmp_out.exists() or tmp_out.stat().st_size < 2048:
+            tmp_out.unlink(missing_ok=True)
+            return (f"ffmpeg_err:{res.stderr[:100]}", src.name)
+        copy_id3_tags(src, tmp_out)
+        tmp_out.replace(dst)
+        return ("ok", src.name)
+    except Exception as e:
+        tmp_out.unlink(missing_ok=True)
+        return (f"err:{e}", src.name)
+
+
+def copy_related_sheets(selected_rels: list[str], target_base: Path, inc_txt: bool, inc_pdf: bool) -> int:
+    if not inc_txt and not inc_pdf:
+        return 0
+    copied = 0
+    seen_dirs = set()
+    for rel in selected_rels:
+        parent_rel = Path(rel).parent
+        if parent_rel in seen_dirs:
+            continue
+        seen_dirs.add(parent_rel)
+        sh_src_dir = ARCHIVE_ROOT / parent_rel / "דפי מקורות"
+        if not sh_src_dir.exists():
+            continue
+        sh_dst_dir = target_base / parent_rel / "דפי מקורות"
+        for f in sh_src_dir.iterdir():
+            if not f.is_file():
+                continue
+            ext = f.suffix.lower()
+            if (ext == ".txt" and inc_txt) or (ext == ".pdf" and inc_pdf):
+                sh_dst_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(str(f), str(sh_dst_dir / f.name))
+                copied += 1
+    return copied
+
+
+def copy_portable_app_self(target_base: Path) -> bool:
+    """Copy the running portable EXE + its _bin folder (ffmpeg, yt-dlp, synced_ids) to target_base."""
+    try:
+        copied_any = False
+        if getattr(sys, "frozen", False):
+            exe_src = Path(sys.executable).resolve()
+            shutil.copy2(str(exe_src), str(target_base / exe_src.name))
+            copied_any = True
+        else:
+            # Dev fallback: copy the built EXE from archive root if present
+            for cand in ARCHIVE_ROOT.glob("*.exe"):
+                shutil.copy2(str(cand), str(target_base / cand.name))
+                copied_any = True
+                break
+        bdir = find_bin_dir(ARCHIVE_ROOT)
+        if bdir and bdir.is_dir():
+            dst_bin = target_base / "_bin"
+            dst_bin.mkdir(parents=True, exist_ok=True)
+            for f in bdir.iterdir():
+                if f.is_file():
+                    shutil.copy2(str(f), str(dst_bin / f.name))
+            # Hide _bin on Windows so the target USB stays super tidy!
+            if os.name == "nt":
+                subprocess.run(["attrib", "+H", str(dst_bin)], capture_output=True, creationflags=CREATE_NO_WINDOW)
+        return copied_any
+    except Exception:
+        return False
+
+
+def run_transfer_job(payload: dict):
+    files = payload.get("files") or []
+    dest_root = Path(payload["dest_root"])
+    dest_name = (payload.get("dest_folder_name") or "שיעורי הרב דוד אמיתי").strip()
+    target_base = dest_root / dest_name if dest_name else dest_root
+    target_base.mkdir(parents=True, exist_ok=True)
+
+    speed = float(payload.get("speed") or 1.0)
+    bitrate = str(payload.get("bitrate") or "original")
+    inc_txt = bool(payload.get("include_txt"))
+    inc_pdf = bool(payload.get("include_pdf"))
+    skip_existing = bool(payload.get("skip_existing", True))
+    copy_self = bool(payload.get("copy_self", False))
+
+    job_cancel.clear()
+    with job_lock:
+        job_state.update({
+            "running": True,
+            "cancelled": False,
+            "total": len(files),
+            "done": 0,
+            "ok": 0,
+            "skipped": 0,
+            "failed": 0,
+            "sheets_copied": 0,
+            "app_copied": False,
+            "current_file": "מתחיל העברה...",
+            "target_dir": str(target_base),
+        })
+
+    workers = 2 if (bitrate == "original" and abs(speed - 1.0) < 0.01) else min(6, max(2, os.cpu_count() or 4))
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [
+            ex.submit(process_one_file, rel, target_base, speed, bitrate, skip_existing)
+            for rel in files
+        ]
+        for fut in as_completed(futs):
+            status, fname = fut.result()
+            with job_lock:
+                if status == "ok":
+                    job_state["ok"] += 1
+                    job_state["done"] += 1
+                elif status == "skipped":
+                    job_state["skipped"] += 1
+                    job_state["done"] += 1
+                elif status == "cancelled":
+                    job_state["cancelled"] = True
+                else:
+                    job_state["failed"] += 1
+                    job_state["done"] += 1
+                job_state["current_file"] = fname
+
+    sheets_n = 0
+    app_ok = False
+    if not job_cancel.is_set():
+        sheets_n = copy_related_sheets(files, target_base, inc_txt, inc_pdf)
+        if copy_self:
+            with job_lock:
+                job_state["current_file"] = "מעתיק גם את התוכנה הניידת לכונן היעד..."
+            app_ok = copy_portable_app_self(target_base)
+
+    with job_lock:
+        job_state["sheets_copied"] = sheets_n
+        job_state["app_copied"] = app_ok
+        job_state["running"] = False
+        job_state["current_file"] = ""
+
+
+# ---------------------------------------------------------------------------
+# New-Shiurim Auto-Updater & Live Scan Job
+# ---------------------------------------------------------------------------
+scan_lock = threading.Lock()
+scan_state = {
+    "running": False,
+    "done": 0,
+    "total": 6,
+    "pct": 0,
+    "current": "",
+    "result": None,
+}
+
+
+def run_scan_job():
+    def _cb(done, total, msg):
+        with scan_lock:
+            scan_state["done"] = done
+            scan_state["total"] = total
+            scan_state["pct"] = int(round((done / max(1, total)) * 100))
+            scan_state["current"] = msg
+
+    with scan_lock:
+        scan_state.update({"running": True, "done": 0, "total": 6, "pct": 0, "current": "מתחיל סריקה...", "result": None})
+    try:
+        res = updater.scan_for_new_shiurim(ARCHIVE_ROOT, progress_cb=_cb)
+    except Exception as e:
+        res = {"ok": False, "error": str(e), "items": [], "found_count": 0, "checked_channels": 0}
+    with scan_lock:
+        scan_state["pct"] = 100
+        scan_state["result"] = res
+        scan_state["running"] = False
+
+
+upd_lock = threading.Lock()
+upd_state = {
+    "running": False,
+    "total": 0,
+    "done": 0,
+    "ok": 0,
+    "failed": 0,
+    "current": "",
+    "errors": [],
+}
+
+
+def run_download_updates(items: list[dict]):
+    def _set_cur(msg: str):
+        with upd_lock:
+            upd_state["current"] = msg
+
+    avatar_p = BUNDLE_DIR / "avatar_300.jpg"
+    if not avatar_p.exists():
+        avatar_p = BUNDLE_DIR / "avatar.jpg"
+    ff_bin = find_ffmpeg(ARCHIVE_ROOT)
+    yt_bin = find_ytdlp(ARCHIVE_ROOT)
+
+    try:
+        for idx, it in enumerate(items, 1):
+            title_lbl = it.get("clean_title") or it.get("raw_title") or f"שיעור {idx}"
+            _set_cur(f"({idx}/{len(items)}) מכין הורדה: {title_lbl}")
+            st, info = updater.download_and_install_shiur(
+                it,
+                ARCHIVE_ROOT,
+                ff_bin,
+                yt_bin,
+                avatar_p,
+                status_cb=lambda m, i=idx, n=len(items): _set_cur(f"({i}/{n}) {m}"),
+            )
+            with upd_lock:
+                upd_state["done"] += 1
+                if st == "ok":
+                    upd_state["ok"] += 1
+                else:
+                    upd_state["failed"] += 1
+                    upd_state["errors"].append(f"{info}: {st}")
+    finally:
+        with upd_lock:
+            upd_state["running"] = False
+            upd_state["current"] = ""
+
+
+# ---------------------------------------------------------------------------
+# GitHub Releases Software Self-Updater Job
+# ---------------------------------------------------------------------------
+app_upd_lock = threading.Lock()
+app_upd_state = {
+    "running": False,
+    "phase": "idle",  # idle | downloading | restarting | error
+    "downloaded": 0,
+    "total": 0,
+    "pct": 0,
+    "message": "",
+    "error": "",
+}
+
+
+def run_app_self_update(payload: dict):
+    dl_url = (payload.get("download_url") or "").strip()
+    exp_size = int(payload.get("asset_size") or 0)
+    exp_sha = (payload.get("sha256") or "").strip()
+    relaunch = bool(payload.get("relaunch", "--no-browser" not in sys.argv))
+    target_exe = self_updater.get_running_exe_target(ARCHIVE_ROOT)
+
+    def _prog(done_b: int, tot_b: int):
+        pct = int(round((done_b / tot_b) * 100)) if tot_b > 0 else 50
+        mb_d = done_b / (1024 * 1024)
+        mb_t = tot_b / (1024 * 1024) if tot_b > 0 else 0
+        msg = f"מוריד גרסה חדשה מ-GitHub... {mb_d:.1f} מתוך {mb_t:.1f} MB ({pct}%)" if tot_b > 0 else f"מוריד גרסה חדשה... {mb_d:.1f} MB"
+        with app_upd_lock:
+            app_upd_state.update({
+                "downloaded": done_b,
+                "total": tot_b,
+                "pct": min(99, max(2, pct)),
+                "message": msg,
+            })
+
+    ok, msg, staged_exe = self_updater.download_and_stage_exe_update(
+        dl_url, exp_size, exp_sha, target_exe, progress_cb=_prog
+    )
+    if not ok or not staged_exe:
+        with app_upd_lock:
+            app_upd_state.update({
+                "running": False,
+                "phase": "error",
+                "error": msg,
+                "message": msg,
+            })
+        return
+
+    with app_upd_lock:
+        app_upd_state.update({
+            "running": False,
+            "phase": "restarting",
+            "pct": 100,
+            "message": "הגרסה החדשה הורדה ואומתה בהצלחה! התוכנה מופעלת כעת מחדש...",
+            "error": "",
+        })
+
+    self_updater.spawn_windows_self_replace_and_relaunch(target_exe, staged_exe, relaunch=relaunch)
+
+    def _exit_soon():
+        time.sleep(0.9)
+        try:
+            if SERVER_REF["httpd"]:
+                SERVER_REF["httpd"].shutdown()
+        except Exception:
+            pass
+        os._exit(0)
+
+    threading.Thread(target=_exit_soon, daemon=True).start()
+
+
+# ---------------------------------------------------------------------------
+# Embedded HTML + Portrait loader
+# ---------------------------------------------------------------------------
+def load_ui_html() -> bytes:
+    ui_path = BUNDLE_DIR / "ui.html"
+    html_str = ui_path.read_text(encoding="utf-8")
+    avatar_uri = ""
+    for cand in [
+        BUNDLE_DIR / "avatar.jpg",
+        ARCHIVE_ROOT / "00 - קטלוג מלא וחיפוש מהיר" / "avatar.jpg",
+    ]:
+        if cand.exists():
+            b64 = base64.b64encode(cand.read_bytes()).decode("ascii")
+            avatar_uri = f"data:image/jpeg;base64,{b64}"
+            break
+    html_str = html_str.replace("__AVATAR_DATA_URI__", avatar_uri)
+    fav_uri = avatar_uri
+    fav_cand = BUNDLE_DIR / "rav_app_logo.png"
+    if fav_cand.exists():
+        fav_uri = "data:image/png;base64," + base64.b64encode(fav_cand.read_bytes()).decode("ascii")
+    html_str = html_str.replace("__FAVICON_DATA_URI__", fav_uri)
+    html_str = html_str.replace("__APP_VERSION__", self_updater.APP_VERSION)
+    return html_str.encode("utf-8")
+
+
+UI_HTML_BYTES = load_ui_html()
+SERVER_REF = {"httpd": None}
+
+
+class AppHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass  # Silent console
+
+    def _send_json(self, obj, code=200):
+        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = urllib.parse.urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(UI_HTML_BYTES)))
+            self.end_headers()
+            self.wfile.write(UI_HTML_BYTES)
+        elif path == "/api/catalog":
+            self._send_json(build_catalog_payload())
+        elif path == "/api/drives":
+            self._send_json({"drives": list_target_drives()})
+        elif path == "/api/browse_folder":
+            self._send_json(browse_folder_dialog())
+        elif path == "/api/status":
+            with job_lock:
+                self._send_json(dict(job_state))
+        elif path == "/api/check_updates":
+            self._send_json(updater.scan_for_new_shiurim(ARCHIVE_ROOT))
+        elif path == "/api/scan_status":
+            with scan_lock:
+                self._send_json(dict(scan_state))
+        elif path == "/api/update_status":
+            with upd_lock:
+                self._send_json(dict(upd_state))
+        elif path == "/api/check_app_update":
+            self._send_json(self_updater.check_github_app_update(ARCHIVE_ROOT))
+        elif path == "/api/app_update_status":
+            with app_upd_lock:
+                self._send_json(dict(app_upd_state))
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except Exception:
+            payload = {}
+
+        if path == "/api/start":
+            with job_lock:
+                if job_state["running"]:
+                    self._send_json({"ok": False, "error": "already_running"}, 409)
+                    return
+            threading.Thread(target=run_transfer_job, args=(payload,), daemon=True).start()
+            self._send_json({"ok": True})
+        elif path == "/api/cancel":
+            job_cancel.set()
+            self._send_json({"ok": True})
+        elif path == "/api/open_target":
+            with job_lock:
+                td = job_state.get("target_dir", "")
+            if td and os.path.isdir(td):
+                os.startfile(td)
+            self._send_json({"ok": True})
+        elif path == "/api/start_scan":
+            with scan_lock:
+                if not scan_state["running"]:
+                    scan_state.update({
+                        "running": True,
+                        "done": 0,
+                        "total": 6,
+                        "pct": 5,
+                        "current": "מתחיל סריקת ערוצים...",
+                        "result": None,
+                    })
+                    threading.Thread(target=run_scan_job, daemon=True).start()
+            self._send_json({"ok": True})
+        elif path == "/api/download_updates":
+            items = payload.get("items") or []
+            if not items:
+                self._send_json({"ok": False, "error": "no_items"}, 400)
+                return
+            with upd_lock:
+                if upd_state["running"]:
+                    self._send_json({"ok": False, "error": "already_running"}, 409)
+                    return
+                upd_state.update({
+                    "running": True,
+                    "total": len(items),
+                    "done": 0,
+                    "ok": 0,
+                    "failed": 0,
+                    "current": "מתחיל הורדת שיעורים חדשים...",
+                    "errors": [],
+                })
+            threading.Thread(target=run_download_updates, args=(items,), daemon=True).start()
+            self._send_json({"ok": True})
+        elif path == "/api/apply_app_update":
+            dl_url = (payload.get("download_url") or "").strip()
+            if not dl_url:
+                self._send_json({"ok": False, "error": "missing_download_url"}, 400)
+                return
+            with app_upd_lock:
+                if app_upd_state["running"] or app_upd_state["phase"] == "restarting":
+                    self._send_json({"ok": False, "error": "already_running"}, 409)
+                    return
+                app_upd_state.update({
+                    "running": True,
+                    "phase": "downloading",
+                    "downloaded": 0,
+                    "total": int(payload.get("asset_size") or 0),
+                    "pct": 3,
+                    "message": "מתחבר ל-GitHub להורדת הגרסה החדשה...",
+                    "error": "",
+                })
+            threading.Thread(target=run_app_self_update, args=(payload,), daemon=True).start()
+            self._send_json({"ok": True})
+        elif path == "/api/shutdown":
+            self._send_json({"ok": True})
+            threading.Thread(target=lambda: (time.sleep(0.3), SERVER_REF["httpd"].shutdown()), daemon=True).start()
+        else:
+            self.send_error(404)
+
+
+def open_app_window(url: str):
+    """Prefer Edge/Chrome --app mode so it opens like a clean standalone desktop app!"""
+    for exe in [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    ]:
+        if os.path.exists(exe):
+            try:
+                subprocess.Popen([exe, f"--app={url}", "--window-size=1140,860"], creationflags=CREATE_NO_WINDOW)
+                return
+            except Exception:
+                pass
+    webbrowser.open(url)
+
+
+def main():
+    port = 0
+    for arg in sys.argv[1:]:
+        if arg.startswith("--port="):
+            try:
+                port = int(arg.split("=", 1)[1])
+            except ValueError:
+                port = 0
+    if port <= 0:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), AppHandler)
+    SERVER_REF["httpd"] = httpd
+    url = f"http://127.0.0.1:{port}/"
+
+    if "--no-browser" not in sys.argv:
+        threading.Timer(0.4, open_app_window, args=(url,)).start()
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()
