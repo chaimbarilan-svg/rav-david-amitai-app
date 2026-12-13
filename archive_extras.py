@@ -435,15 +435,19 @@ def copy_central_source_sheets(src_root: Path, target_base: Path, inc_txt: bool,
 
 
 def copy_full_catalog_visuals(src_root: Path, target_base: Path):
-    """Copy clean user-facing visual files from 00 - קטלוג מלא וחיפוש מהיר (skip dev-only scripts/panels)."""
+    """Copy clean user-facing visual files & A4 printable posters from 00 - קטלוג מלא וחיפוש מהיר."""
     src_cat = src_root / CATALOG_DIR_NAME
     if not src_cat.is_dir():
         return
     dst_cat = target_base / CATALOG_DIR_NAME
     dst_cat.mkdir(parents=True, exist_ok=True)
     for f in src_cat.iterdir():
-        if not f.is_file():
-            continue
-        if f.suffix.lower() in (".jpg", ".jpeg", ".png"):
+        if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png", ".pdf"):
             shutil.copy2(str(f), str(dst_cat / f.name))
+        elif f.is_dir() and "מודעות" in f.name:
+            dst_p = dst_cat / f.name
+            dst_p.mkdir(parents=True, exist_ok=True)
+            for pf in f.iterdir():
+                if pf.is_file() and pf.suffix.lower() in (".pdf", ".png", ".jpg", ".jpeg"):
+                    shutil.copy2(str(pf), str(dst_p / pf.name))
     _copy_icon_pair(src_cat, dst_cat)
