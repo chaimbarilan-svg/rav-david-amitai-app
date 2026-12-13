@@ -540,6 +540,15 @@
 
 <main class="wrap">
 
+  <!-- Parallel Background Transfers Dock (supports multiple simultaneous users/drives!) -->
+  <section id="jobsDock" style="display:none;background:#fff;border:2px solid #93c5fd;border-radius:14px;padding:14px 18px;box-shadow:0 4px 14px rgba(20,51,92,0.08);">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <div style="font-weight:700;font-size:15.5px;color:var(--navy);" id="jobsDockTitle">⚡ העתקות פעילות ברקע</div>
+      <span style="font-size:12.5px;color:var(--muted);">ניתן לחבר כונן נוסף למטה ולהתחיל העתקה נוספת במקביל</span>
+    </div>
+    <div id="jobsDockList" style="display:flex;flex-direction:column;gap:10px;"></div>
+  </section>
+
   <!-- Automatic GitHub Software Update Banner (shown automatically when a newer release exists) -->
   <section id="appUpdBanner" style="display:none;background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:2px solid var(--gold);border-radius:14px;padding:14px 20px;box-shadow:0 3px 10px rgba(212,162,56,0.18);">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
@@ -1184,13 +1193,100 @@ document.getElementById("chkCopySelf").onchange = () => {
   updateSummary();
 };
 
-// Start transfer
+let ACTIVE_MODAL_JOB_ID = "";
+
+function renderJobsDock(jobs) {
+  const dock = document.getElementById("jobsDock");
+  const listEl = document.getElementById("jobsDockList");
+  const titleEl = document.getElementById("jobsDockTitle");
+  if (!dock || !listEl) return;
+  if (!jobs || !jobs.length) {
+    dock.style.display = "none";
+    return;
+  }
+  const activeCnt = jobs.filter(j => j.running).length;
+  dock.style.display = "block";
+  titleEl.textContent = activeCnt > 0
+    ? `⚡ העתקות פעילות ברקע (${activeCnt} פעילות במקביל)`
+    : `✅ העתקות אחרונות שהסתיימו (${jobs.length})`;
+
+  listEl.innerHTML = jobs.map(j => {
+    const pct = j.total > 0 ? Math.min(100, Math.round((j.done / j.total) * 100)) : 0;
+    const badge = j.running
+      ? `<span style="background:#dbeafe;color:#1e40af;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;">מעתיק • ${pct}%</span>`
+      : j.cancelled
+        ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;">נעצר</span>`
+        : `<span style="background:#dcfce7;color:#166534;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;">הושלם ✓</span>`;
+    const meta = `${j.done.toLocaleString()} / ${j.total.toLocaleString()}` +
+      (j.skipped ? ` • דולגו: ${j.skipped}` : "") +
+      (j.speed && Math.abs(j.speed - 1.0) >= 0.01 ? ` • ${j.speed}x` : "") +
+      (j.bitrate && j.bitrate !== "original" ? ` • ${j.bitrate}` : "");
+    const btns = j.running
+      ? `<button class="btn-secondary" style="padding:5px 11px;font-size:12.5px;" onclick="focusJobModal('${esc(j.id)}')">🔍 צפה</button>
+         <button class="btn-danger" style="padding:5px 11px;font-size:12.5px;" onclick="cancelOneJob('${esc(j.id)}')">⏹ עצור</button>`
+      : `<button class="btn-secondary" style="padding:5px 11px;font-size:12.5px;" onclick="openJobTarget('${esc(j.id)}')">📂 פתח תיקייה</button>
+         <button class="btn-secondary" style="padding:5px 11px;font-size:12.5px;" onclick="dismissOneJob('${esc(j.id)}')">✕ הסר</button>`;
+    return `
+      <div style="border:1px solid var(--border);border-radius:10px;padding:10px 14px;background:#f8fafc;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${badge}
+            <b style="font-size:14px;color:var(--navy);direction:ltr;unicode-bidi:embed;">${esc(j.target_dir || j.dest_label)}</b>
+            <span style="font-size:12.5px;color:var(--muted);">${esc(meta)}</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">${btns}</div>
+        </div>
+        <div class="prog-track" style="height:8px;margin:8px 0 4px;"><div class="prog-bar" style="width:${pct}%;${j.cancelled ? "background:#dc2626;" : (!j.running ? "background:#16a34a;" : "")}"></div></div>
+        ${j.running && j.current_file ? `<div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(j.current_file)}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+window.focusJobModal = function(jobId) {
+  ACTIVE_MODAL_JOB_ID = jobId;
+  document.getElementById("progOverlay").classList.add("show");
+  pollStatus();
+};
+
+window.cancelOneJob = async function(jobId) {
+  await fetch("/api/cancel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job_id: jobId }),
+  });
+  pollStatus();
+};
+
+window.dismissOneJob = async function(jobId) {
+  await fetch("/api/dismiss_job", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job_id: jobId }),
+  });
+  if (ACTIVE_MODAL_JOB_ID === jobId) {
+    ACTIVE_MODAL_JOB_ID = "";
+    document.getElementById("progOverlay").classList.remove("show");
+  }
+  pollStatus();
+};
+
+window.openJobTarget = async function(jobId) {
+  await fetch("/api/open_target", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job_id: jobId }),
+  });
+};
+
+// Start transfer (supports multiple parallel background jobs!)
 document.getElementById("btnStart").onclick = async () => {
   const files = Array.from(SELECTED);
   if (!files.length || !selectedDrive) return;
   const payload = {
     files,
     dest_root: selectedDrive.path,
+    dest_label: selectedDrive.label || selectedDrive.path,
     dest_folder_name: document.getElementById("destFolderName").value.trim() || "שיעורי הרב דוד אמיתי",
     speed: selectedSpeed,
     bitrate: selectedBitrate,
@@ -1201,57 +1297,94 @@ document.getElementById("btnStart").onclick = async () => {
     skip_existing: document.getElementById("chkSkipExisting").checked,
     copy_self: document.getElementById("chkCopySelf").checked && ALL_FILES.length > 0 && files.length === ALL_FILES.length,
   };
-  document.getElementById("progOverlay").classList.add("show");
-  document.getElementById("modalTitle").textContent = "מעביר שיעורים לכונן...";
-  document.getElementById("modalSub").textContent = "אנא אל תנתק את הנגן או כרטיס הזיכרון עד לסיום ההעברה.";
-  document.getElementById("progBar").style.width = "0%";
-  document.getElementById("modalBtns").innerHTML = `<button class="btn-danger" id="btnCancelJob">עצור העברה</button>`;
-  document.getElementById("btnCancelJob").onclick = () => fetch("/api/cancel", { method: "POST" });
 
-  await fetch("/api/start", {
+  const res = await fetch("/api/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  const startData = await res.json().catch(() => ({}));
+  if (!res.ok || !startData.ok) {
+    alert(startData.message || "לא ניתן להתחיל העתקה אל תיקיית היעד הזו כעת.");
+    return;
+  }
+
+  ACTIVE_MODAL_JOB_ID = startData.job_id || "";
+  document.getElementById("progOverlay").classList.add("show");
+  document.getElementById("modalTitle").textContent = "מעביר שיעורים לכונן...";
+  document.getElementById("modalSub").textContent = "אנא אל תנתק את הנגן או כרטיס הזיכרון עד לסיום ההעברה.";
+  document.getElementById("progBar").style.width = "0%";
+  document.getElementById("progStats").textContent = `0 מתוך ${files.length.toLocaleString()} (0%)`;
+  document.getElementById("progCur").textContent = "מתחיל העברה...";
+  document.getElementById("modalBtns").innerHTML = `
+    <button class="btn-secondary" id="btnBgTransfer">⬇ המשך ברקע (להעתקה נוספת במקביל)</button>
+    <button class="btn-danger" id="btnCancelJob">עצור העברה</button>
+  `;
+  document.getElementById("btnBgTransfer").onclick = () => {
+    document.getElementById("progOverlay").classList.remove("show");
+  };
+  document.getElementById("btnCancelJob").onclick = () => cancelOneJob(ACTIVE_MODAL_JOB_ID);
   pollStatus();
 };
 
 async function pollStatus() {
   clearTimeout(pollTimer);
-  const res = await fetch("/api/status");
-  const st = await res.json();
-  const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
-  document.getElementById("progBar").style.width = pct + "%";
-  document.getElementById("progStats").textContent = `${st.done.toLocaleString()} מתוך ${st.total.toLocaleString()} (${pct}%)` + (st.skipped ? ` • דולגו: ${st.skipped}` : "");
-  document.getElementById("progCur").textContent = st.current_file || "";
+  const q = ACTIVE_MODAL_JOB_ID ? `?job_id=${encodeURIComponent(ACTIVE_MODAL_JOB_ID)}&t=${Date.now()}` : `?t=${Date.now()}`;
+  const res = await fetch("/api/status" + q, { cache: "no-store" });
+  const data = await res.json();
+  const jobs = data.jobs || [];
+  renderJobsDock(jobs);
 
-  if (st.running) {
-    pollTimer = setTimeout(pollStatus, 500);
-  } else {
-    if (st.cancelled) {
-      document.getElementById("modalTitle").textContent = "ההעברה נעצרה לבקשתך";
-      document.getElementById("modalSub").textContent = `הועברו ${st.ok} קבצים לפני העצירה.`;
+  const st = (ACTIVE_MODAL_JOB_ID ? jobs.find(j => j.id === ACTIVE_MODAL_JOB_ID) : null) || data;
+  const modalOpen = document.getElementById("progOverlay").classList.contains("show");
+
+  if (modalOpen && st && st.id) {
+    const pct = st.total > 0 ? Math.min(100, Math.round((st.done / st.total) * 100)) : 0;
+    document.getElementById("progBar").style.width = pct + "%";
+    document.getElementById("progStats").textContent = `${st.done.toLocaleString()} מתוך ${st.total.toLocaleString()} (${pct}%)` + (st.skipped ? ` • דולגו: ${st.skipped}` : "");
+    document.getElementById("progCur").textContent = st.current_file || "";
+
+    if (st.running) {
+      document.getElementById("modalTitle").textContent = "מעביר שיעורים לכונן...";
+      document.getElementById("modalSub").textContent = `יעד: ${st.target_dir || ""} — ניתן ללחוץ "המשך ברקע" כדי להפעיל העתקה נוספת במקביל.`;
+      document.getElementById("modalBtns").innerHTML = `
+        <button class="btn-secondary" id="btnBgTransfer">⬇ המשך ברקע (להעתקה נוספת במקביל)</button>
+        <button class="btn-danger" id="btnCancelJob">עצור העברה</button>
+      `;
+      document.getElementById("btnBgTransfer").onclick = () => {
+        document.getElementById("progOverlay").classList.remove("show");
+      };
+      document.getElementById("btnCancelJob").onclick = () => cancelOneJob(st.id);
     } else {
-      document.getElementById("modalTitle").textContent = "✅ ההעברה הושלמה בהצלחה!";
-      document.getElementById("modalSub").textContent =
-        `הועברו ${st.ok.toLocaleString()} קבצים` +
-        (st.skipped ? ` (${st.skipped} כבר היו קיימים)` : "") +
-        (st.sheets_copied ? ` + ${st.sheets_copied} דפי מקורות` : "") +
-        (st.icons_copied ? ` + ${st.icons_copied} סמלי תיקיות` : "") +
-        (st.shortcuts_created ? ` + ${st.shortcuts_created} קיצורי דרך` : "") +
-        (st.app_copied ? ` + התוכנה הניידת והקטלוג המלא` : "") +
-        (st.failed ? ` • שגיאות: ${st.failed}` : "") +
-        `. כעת ניתן לנתק את הנגן בבטחה.`;
+      if (st.cancelled) {
+        document.getElementById("modalTitle").textContent = "ההעברה נעצרה לבקשתך";
+        document.getElementById("modalSub").textContent = `הועברו ${st.ok} קבצים לפני העצירה.`;
+      } else {
+        document.getElementById("modalTitle").textContent = "✅ ההעברה הושלמה בהצלחה!";
+        document.getElementById("modalSub").textContent =
+          `הועברו ${st.ok.toLocaleString()} קבצים` +
+          (st.skipped ? ` (${st.skipped} כבר היו קיימים)` : "") +
+          (st.sheets_copied ? ` + ${st.sheets_copied} דפי מקורות` : "") +
+          (st.icons_copied ? ` + ${st.icons_copied} סמלי תיקיות` : "") +
+          (st.shortcuts_created ? ` + ${st.shortcuts_created} קיצורי דרך` : "") +
+          (st.app_copied ? ` + התוכנה הניידת והקטלוג המלא` : "") +
+          (st.failed ? ` • שגיאות: ${st.failed}` : "") +
+          `. כעת ניתן לנתק את הנגן בבטחה.`;
+      }
+      document.getElementById("modalBtns").innerHTML = `
+        <button class="btn-secondary" id="btnOpenTarget">📂 פתח את תיקיית היעד</button>
+        <button class="btn-start" style="padding:10px 24px;font-size:15px;" id="btnCloseModal">סיום</button>
+      `;
+      document.getElementById("btnOpenTarget").onclick = () => openJobTarget(st.id);
+      document.getElementById("btnCloseModal").onclick = () => {
+        document.getElementById("progOverlay").classList.remove("show");
+        loadDrives();
+      };
     }
-    document.getElementById("modalBtns").innerHTML = `
-      <button class="btn-secondary" id="btnOpenTarget">📂 פתח את תיקיית היעד</button>
-      <button class="btn-start" style="padding:10px 24px;font-size:15px;" id="btnCloseModal">סיום</button>
-    `;
-    document.getElementById("btnOpenTarget").onclick = () => fetch("/api/open_target", { method: "POST" });
-    document.getElementById("btnCloseModal").onclick = () => {
-      document.getElementById("progOverlay").classList.remove("show");
-      loadDrives();
-    };
+  }
+
+  if (data.active_count > 0 || (st && st.running)) {
+    pollTimer = setTimeout(pollStatus, 500);
   }
 }
 
@@ -1721,6 +1854,7 @@ async function submitUserFeedback() {
 
 loadCatalog();
 loadDrives();
+pollStatus();
 setTimeout(checkAppVersionSilently, 900);
 
 // Keepalive heartbeat so closing the window with 'X' shuts down the background process cleanly (never leaves zombies!)
