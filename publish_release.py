@@ -121,11 +121,17 @@ def push_via_github_rest_api(repo_slug: str, token: str, commit_msg: str):
             "sha": b_info["sha"],
         })
 
-    st_t, t_info = gh_api_request(
-        "POST", "api.github.com", f"/repos/{repo_slug}/git/trees", token,
-        body=json.dumps({"tree": tree_entries}).encode("utf-8"),
-    )
-    if st_t not in (200, 201):
+    import time
+    for attempt in range(4):
+        if attempt > 0:
+            time.sleep(1.5 * attempt)
+        st_t, t_info = gh_api_request(
+            "POST", "api.github.com", f"/repos/{repo_slug}/git/trees", token,
+            body=json.dumps({"tree": tree_entries}).encode("utf-8"),
+        )
+        if st_t in (200, 201):
+            break
+    else:
         raise RuntimeError(f"Tree creation failed: {st_t} {t_info}")
 
     st_cm, cm_info = gh_api_request(
@@ -154,12 +160,14 @@ def run_checked(cmd: list[str], cwd: Path = APP_DIR):
 
 
 def main():
-    if len(sys.argv) < 2:
+    skip_build = "--skip-build" in sys.argv
+    args_clean = [a for a in sys.argv[1:] if a != "--skip-build"]
+    if not args_clean:
         print("Usage: python publish_release.py <version> [release_notes]")
         sys.exit(1)
 
-    ver = sys.argv[1].strip().lstrip("vV")
-    notes = sys.argv[2].strip() if len(sys.argv) >= 3 else f"עדכון גרסה v{ver} לתוכנה הניידת של שיעורי הרב דוד אמיתי"
+    ver = args_clean[0].strip().lstrip("vV")
+    notes = args_clean[1].strip() if len(args_clean) >= 2 else f"עדכון גרסה v{ver} לתוכנה הניידת של שיעורי הרב דוד אמיתי"
     tag = f"v{ver}"
 
     user, token = get_github_credentials()
@@ -200,7 +208,8 @@ def main():
         )
 
     # Rebuild portable EXE with baked version + repo slug
-    run_checked([sys.executable, "-u", str(APP_DIR / "build_exe.py")])
+    if not (skip_build and EXE_PATH.exists()):
+        run_checked([sys.executable, "-u", str(APP_DIR / "build_exe.py")])
     assert EXE_PATH.exists(), f"Missing built EXE: {EXE_PATH}"
 
     # Initialize git repo if needed, commit & push
