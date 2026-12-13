@@ -65,32 +65,36 @@ def get_github_repo(archive_root: Path) -> str:
     return DEFAULT_GITHUB_REPO
 
 
-def _fast_https_request(host: str, path: str, headers: dict, timeout: float = 6.0):
-    """IPv4-first HTTPS GET returning (status, resp_headers_dict, body_bytes_or_none)."""
-    for fam in (socket.AF_INET, socket.AF_INET6):
-        try:
-            infos = socket.getaddrinfo(host, 443, fam, socket.SOCK_STREAM)
-            if not infos:
-                continue
-            ip = infos[0][4][0]
-            sock = socket.create_connection((ip, 443), timeout=timeout)
+def _fast_https_request(host: str, path: str, headers: dict, timeout: float = 7.0):
+    """IPv4-first HTTPS GET with automatic 3x retry against transient ISP connection resets."""
+    import time
+    for attempt in range(3):
+        if attempt > 0:
+            time.sleep(0.35 * attempt)
+        for fam in (socket.AF_INET, socket.AF_INET6):
             try:
-                ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
-                conn = http.client.HTTPSConnection(host, 443, timeout=timeout, context=_FAST_SSL)
-                conn.sock = ssock
-                conn.request("GET", path, headers={**headers, "Host": host, "Connection": "close"})
-                resp = conn.getresponse()
-                hdrs = {k.lower(): v for k, v in resp.getheaders()}
-                body = resp.read()
-                conn.close()
-                return resp.status, hdrs, body
-            except Exception:
+                infos = socket.getaddrinfo(host, 443, fam, socket.SOCK_STREAM)
+                if not infos:
+                    continue
+                ip = infos[0][4][0]
+                sock = socket.create_connection((ip, 443), timeout=timeout)
                 try:
-                    sock.close()
+                    ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
+                    conn = http.client.HTTPSConnection(host, 443, timeout=timeout, context=_FAST_SSL)
+                    conn.sock = ssock
+                    conn.request("GET", path, headers={**headers, "Host": host, "Connection": "close"})
+                    resp = conn.getresponse()
+                    hdrs = {k.lower(): v for k, v in resp.getheaders()}
+                    body = resp.read()
+                    conn.close()
+                    return resp.status, hdrs, body
                 except Exception:
-                    pass
-        except Exception:
-            continue
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+            except Exception:
+                continue
     raise ConnectionError(f"לא ניתן להתחבר אל {host}")
 
 
@@ -182,31 +186,37 @@ def _open_ipv4_https_stream(url: str, timeout: float = 20.0, max_redirects: int 
         port = parsed.port or 443
         path_q = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
         connected = False
-        for fam in (socket.AF_INET, socket.AF_INET6):
-            try:
-                infos = socket.getaddrinfo(host, port, fam, socket.SOCK_STREAM)
-                if not infos:
+        import time
+        for attempt in range(3):
+            if attempt > 0:
+                time.sleep(0.35 * attempt)
+            for fam in (socket.AF_INET, socket.AF_INET6):
+                try:
+                    infos = socket.getaddrinfo(host, port, fam, socket.SOCK_STREAM)
+                    if not infos:
+                        continue
+                    ip = infos[0][4][0]
+                    sock = socket.create_connection((ip, port), timeout=timeout)
+                    ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
+                    conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=_FAST_SSL)
+                    conn.sock = ssock
+                    conn.request(
+                        "GET",
+                        path_q,
+                        headers={
+                            "Host": host,
+                            "User-Agent": API_HEADERS["User-Agent"],
+                            "Accept": "application/octet-stream,*/*",
+                            "Connection": "close",
+                        },
+                    )
+                    resp = conn.getresponse()
+                    connected = True
+                    break
+                except Exception:
                     continue
-                ip = infos[0][4][0]
-                sock = socket.create_connection((ip, port), timeout=timeout)
-                ssock = _FAST_SSL.wrap_socket(sock, server_hostname=host)
-                conn = http.client.HTTPSConnection(host, port, timeout=timeout, context=_FAST_SSL)
-                conn.sock = ssock
-                conn.request(
-                    "GET",
-                    path_q,
-                    headers={
-                        "Host": host,
-                        "User-Agent": API_HEADERS["User-Agent"],
-                        "Accept": "application/octet-stream,*/*",
-                        "Connection": "close",
-                    },
-                )
-                resp = conn.getresponse()
-                connected = True
+            if connected:
                 break
-            except Exception:
-                continue
         if not connected:
             raise ConnectionError(f"החיבור לשרת העדכונים ({host}) נכשל")
 

@@ -61,25 +61,29 @@ def gh_api_request(method: str, host: str, path: str, token: str, body: bytes | 
         headers["Content-Type"] = content_type
         headers["Content-Length"] = str(len(body))
 
-    for fam in (socket.AF_INET, socket.AF_INET6):
-        try:
-            infos = socket.getaddrinfo(host, 443, fam, socket.SOCK_STREAM)
-            if not infos:
+    import time
+    for attempt in range(3):
+        if attempt > 0:
+            time.sleep(0.4 * attempt)
+        for fam in (socket.AF_INET, socket.AF_INET6):
+            try:
+                infos = socket.getaddrinfo(host, 443, fam, socket.SOCK_STREAM)
+                if not infos:
+                    continue
+                ip = infos[0][4][0]
+                sock = socket.create_connection((ip, 443), timeout=timeout)
+                ssock = _SSL.wrap_socket(sock, server_hostname=host)
+                conn = http.client.HTTPSConnection(host, 443, timeout=timeout, context=_SSL)
+                conn.sock = ssock
+                conn.request(method, path, body=body, headers=headers)
+                resp = conn.getresponse()
+                raw = resp.read()
+                st = resp.status
+                conn.close()
+                data = json.loads(raw.decode("utf-8", errors="replace")) if raw else {}
+                return st, data
+            except Exception:
                 continue
-            ip = infos[0][4][0]
-            sock = socket.create_connection((ip, 443), timeout=timeout)
-            ssock = _SSL.wrap_socket(sock, server_hostname=host)
-            conn = http.client.HTTPSConnection(host, 443, timeout=timeout, context=_SSL)
-            conn.sock = ssock
-            conn.request(method, path, body=body, headers=headers)
-            resp = conn.getresponse()
-            raw = resp.read()
-            st = resp.status
-            conn.close()
-            data = json.loads(raw.decode("utf-8", errors="replace")) if raw else {}
-            return st, data
-        except Exception:
-            continue
     raise ConnectionError(f"Failed connecting to {host}")
 
 
