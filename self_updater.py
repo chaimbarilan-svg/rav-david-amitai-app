@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 DEFAULT_GITHUB_REPO = "chaimbarilan-svg/rav-david-amitai-app"
 
 # Strict verified TLS context using Windows OS Trusted Root Certificate Store (blocks MitM attacks on public Wi-Fi!)

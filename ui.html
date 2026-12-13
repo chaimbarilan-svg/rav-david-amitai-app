@@ -579,7 +579,6 @@
     <div class="sheets-opt">
       <label><input type="checkbox" id="chkTxt" checked /> 📄 העבר גם דפי מקורות לקריאה בנוקיה (TXT)</label>
       <label><input type="checkbox" id="chkPdf" /> 📑 העבר גם דפי מקורות מקוריים (PDF)</label>
-      <label><input type="checkbox" id="chkIcons" checked /> 🖼️ העבר תמונות וסמלי תיקיות מעוצבים</label>
       <label><input type="checkbox" id="chkShortcuts" checked /> 🔗 צור תיקיות קיצורי דרך לשיעורים קשורים (רק לקבצים שמועתקים)</label>
     </div>
   </section>
@@ -672,9 +671,9 @@
         <input type="checkbox" id="chkSkipExisting" checked />
         דלג אוטומטית על שיעורים שכבר קיימים ביעד
       </label>
-      <label style="color:var(--navy);font-weight:600;">
-        <input type="checkbox" id="chkCopySelf" />
-        💾 העתק את כל חבילת התוכנה והמאגר המלאה (תוכנה ניידת + קטלוג חיפוש אינטראקטיבי + אייקוני תיקיות + קיצורי דרך + דפי מקורות — ~180 MB)
+      <label id="lblCopySelf" style="color:var(--navy);font-weight:600;opacity:0.55;cursor:not-allowed;" title="ניתן לסמן אפשרות זו רק כאשר כל המאגר מסומן">
+        <input type="checkbox" id="chkCopySelf" disabled />
+        💾 העתק גם את התוכנה הניידת לכונן היעד (כדי שיוכלו להמשיך להעתיק ולהתעדכן ממנו — זמין בבחירת כל המאגר בלבד)
       </label>
     </div>
   </section>
@@ -998,10 +997,25 @@ function setSpeed(val) {
 function updateSummary() {
   const files = ALL_FILES.filter(f => SELECTED.has(f.rel));
   const count = files.length;
+  const allSelected = ALL_FILES.length > 0 && count === ALL_FILES.length;
+  const chkSelf = document.getElementById("chkCopySelf");
+  const lblSelf = document.getElementById("lblCopySelf");
+  if (chkSelf && lblSelf) {
+    if (!allSelected) {
+      chkSelf.checked = false;
+      chkSelf.disabled = true;
+      lblSelf.style.opacity = "0.55";
+      lblSelf.style.cursor = "not-allowed";
+    } else {
+      chkSelf.disabled = false;
+      lblSelf.style.opacity = "1";
+      lblSelf.style.cursor = "pointer";
+    }
+  }
   const origBytes = files.reduce((a, f) => a + f.bytes, 0);
   const totalDur = files.reduce((a, f) => a + f.dur, 0);
   const adjDur = totalDur / Math.max(0.25, selectedSpeed);
-  const estBytes = estimateOutputBytes(origBytes) + (document.getElementById("chkCopySelf")?.checked ? 180 * 1024 * 1024 : 0);
+  const estBytes = estimateOutputBytes(origBytes) + (chkSelf?.checked ? 180 * 1024 * 1024 : 0);
   const estSec = estimateSeconds(totalDur, origBytes);
 
   // Update live speed-adjusted size pill on EVERY quality card!
@@ -1163,7 +1177,6 @@ document.getElementById("btnBrowseFolder").onclick = async () => {
 
 document.getElementById("chkCopySelf").onchange = () => {
   if (document.getElementById("chkCopySelf").checked) {
-    document.getElementById("chkIcons").checked = true;
     document.getElementById("chkShortcuts").checked = true;
     document.getElementById("chkTxt").checked = true;
     document.getElementById("chkPdf").checked = true;
@@ -1183,10 +1196,10 @@ document.getElementById("btnStart").onclick = async () => {
     bitrate: selectedBitrate,
     include_txt: document.getElementById("chkTxt").checked,
     include_pdf: document.getElementById("chkPdf").checked,
-    include_icons: document.getElementById("chkIcons").checked,
+    include_icons: true,
     include_shortcuts: document.getElementById("chkShortcuts").checked,
     skip_existing: document.getElementById("chkSkipExisting").checked,
-    copy_self: document.getElementById("chkCopySelf").checked,
+    copy_self: document.getElementById("chkCopySelf").checked && ALL_FILES.length > 0 && files.length === ALL_FILES.length,
   };
   document.getElementById("progOverlay").classList.add("show");
   document.getElementById("modalTitle").textContent = "מעביר שיעורים לכונן...";

@@ -463,7 +463,7 @@ def run_transfer_job(payload: dict):
     copy_self = bool(payload.get("copy_self", False))
     inc_txt = True if copy_self else bool(payload.get("include_txt"))
     inc_pdf = True if copy_self else bool(payload.get("include_pdf"))
-    inc_icons = True if copy_self else bool(payload.get("include_icons", True))
+    inc_icons = True  # Always transfer custom folder icons & images by default
     inc_shortcuts = True if copy_self else bool(payload.get("include_shortcuts", True))
     skip_existing = bool(payload.get("skip_existing", True))
 
