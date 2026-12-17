@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>מאגר שיעורי הרב דוד אמיתי שליט"א — אונליין</title>
+<link rel="icon" type="image/png" href="logo.png" />
+<style>
+  :root {
+    --navy: #14335c;
+    --navy-light: #1e4b85;
+    --gold: #d4a238;
+    --gold-soft: #fffbeb;
+    --bg: #f4f7fb;
+    --card: #ffffff;
+    --border: #dce4ee;
+    --text: #1b2838;
+    --muted: #5a6b80;
+    --blue-soft: #eff6ff;
+    --green: #15803d;
+    --red: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    direction: rtl;
+    padding-bottom: 110px;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, #102a4c 0%, #1d4a82 100%);
+    color: #fff;
+    border-bottom: 4px solid var(--gold);
+    padding: 18px 20px;
+  }
+  .hero-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .brand img {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    border: 3px solid var(--gold);
+    object-fit: cover;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  }
+  .brand h1 { margin: 0; font-size: 23px; font-weight: 800; }
+  .brand .sub { font-size: 13.5px; color: #dbeafe; margin-top: 3px; }
+
+  .hero-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .btn-top {
+    padding: 8px 14px;
+    border-radius: 9px;
+    border: 1.5px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font-weight: 700;
+    font-size: 13.5px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+  }
+  .btn-top:hover { background: rgba(255,255,255,0.22); }
+  .btn-top.gold {
+    background: var(--gold);
+    color: #14335c;
+    border-color: var(--gold);
+  }
+  .btn-top.gold:hover { filter: brightness(1.06); }
+
+  /* Tabs */
+  .tabs-bar {
+    max-width: 1120px;
+    margin: 16px auto 0;
+    padding: 0 16px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    padding: 11px 20px;
+    border-radius: 12px;
+    border: 2px solid var(--border);
+    background: #fff;
+    color: var(--navy);
+    font-weight: 800;
+    font-size: 15px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { border-color: #93c5fd; }
+  .tab-btn.active {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+    box-shadow: 0 4px 12px rgba(20,51,92,0.18);
+  }
+
+  .wrap {
+    max-width: 1120px;
+    margin: 14px auto;
+    padding: 0 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+  }
+
+  /* Search & Filter */
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .search-inp {
+    flex: 1;
+    min-width: 240px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    font-size: 15px;
+    font-family: inherit;
+  }
+  .search-inp:focus { outline: none; border-color: var(--navy-light); }
+  select.filter-sel {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    font-size: 14px;
+    font-family: inherit;
+    background: #fff;
+    color: var(--text);
+  }
+
+  /* Listen list */
+  .shiur-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 12px;
+    border-bottom: 1px solid #eef2f6;
+    border-radius: 9px;
+    transition: background 0.12s;
+    flex-wrap: wrap;
+  }
+  .shiur-row:hover { background: #f8fafc; }
+  .shiur-row.playing { background: #eff6ff; border-right: 4px solid var(--navy); }
+  .shiur-info { flex: 1; min-width: 230px; }
+  .shiur-title { font-weight: 700; font-size: 15px; color: var(--text); }
+  .shiur-meta { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .shiur-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+  .btn-sm {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--navy);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: inherit;
+  }
+  .btn-sm:hover { background: #f1f5f9; border-color: #93c5fd; }
+  .btn-sm.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn-sm.primary:hover { background: var(--navy-light); }
+  .btn-sm.gold { background: var(--gold-soft); border-color: #f0d999; color: #78350f; }
+
+  /* Converter Tree & Options */
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .preset-btn {
+    padding: 7px 13px;
+    border-radius: 9px;
+    border: 1.5px solid var(--border);
+    background: #f8fafc;
+    color: var(--navy);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .preset-btn:hover { background: var(--blue-soft); border-color: #93c5fd; }
+
+  .tree-box {
+    max-height: 360px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px;
+    background: #fcfcfd;
+  }
+  .row-line {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .row-line:hover { background: #f1f5f9; }
+  .row-line input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--navy); cursor: pointer; }
+  .caret {
+    width: 22px; height: 22px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 6px; background: #eef2f6; color: var(--navy); font-size: 11px;
+  }
+  .children { margin-right: 12px; padding-right: 16px; border-right: 2px solid #e2e8f0; display: none; }
+  .children.open { display: block; }
+  .meta-pill {
+    margin-right: auto;
+    font-size: 12px;
+    color: var(--muted);
+    background: #f1f5f9;
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .speed-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+    gap: 8px;
+    margin: 10px 0 14px;
+  }
+  .choice-card, .quality-card {
+    border: 2px solid var(--border);
+    border-radius: 11px;
+    padding: 10px 12px;
+    background: #fff;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.14s;
+  }
+  .quality-card { text-align: right; }
+  .choice-card.selected, .quality-card.selected {
+    border-color: var(--navy);
+    background: var(--blue-soft);
+    box-shadow: 0 0 0 2px rgba(20,51,92,0.12);
+  }
+  .quality-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .choice-title { font-weight: 800; font-size: 14.5px; color: var(--navy); }
+  .choice-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .export-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: #eff6ff;
+    border: 2px solid #93c5fd;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-top: 14px;
+  }
+  .btn-go {
+    padding: 12px 22px;
+    border-radius: 11px;
+    border: none;
+    background: linear-gradient(135deg, #14335c 0%, #1e4b85 100%);
+    color: #fff;
+    font-weight: 800;
+    font-size: 15px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn-go:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-go.secondary { background: #fff; color: var(--navy); border: 2px solid var(--navy); }
+
+  /* Progress */
+  .prog-box {
+    display: none;
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1.5px solid var(--border);
+  }
+  .prog-track {
+    height: 12px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0;
+  }
+  .prog-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #14335c, #2563eb);
+    transition: width 0.2s;
+  }
+
+  /* Sticky Bottom Audio Player */
+  .player-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: #0f2442;
+    color: #fff;
+    border-top: 3px solid var(--gold);
+    padding: 10px 18px;
+    z-index: 50;
+    display: none;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.25);
+  }
+  .player-bar.show { display: block; }
+  .player-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .player-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .player-title { font-weight: 700; font-size: 14.5px; color: #fde047; }
+  .player-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .player-controls audio { flex: 1; min-width: 240px; height: 36px; }
+  .p-btn {
+    padding: 5px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.12);
+    color: #fff;
+    font-weight: 700;
+    font-size: 12.5px;
+    cursor: pointer;
+    font-family: inherit;
+    text-decoration: none;
+  }
+  .p-btn:hover { background: rgba(255,255,255,0.24); }
+  .p-btn.active { background: var(--gold); color: #14335c; border-color: var(--gold); }
+
+  .notice-banner {
+    background: #fffbeb;
+    border: 1.5px solid #f0d999;
+    color: #78350f;
+    border-radius: 12px;
+    padding: 11px 15px;
+    font-size: 13.5px;
+  }
+
+  /* Mobile-first responsive optimizations */
+  @media (max-width: 680px) {
+    body { padding-bottom: 165px; }
+    .hero { padding: 14px 12px; }
+    .brand img { width: 52px; height: 52px; }
+    .brand h1 { font-size: 18px; line-height: 1.25; }
+    .brand .sub { font-size: 12.5px; }
+    .hero-actions { width: 100%; }
+    .btn-top { flex: 1; justify-content: center; font-size: 12.5px; padding: 9px 10px; }
+    .tabs-bar { padding: 0 10px; gap: 6px; }
+    .tab-btn { flex: 1; padding: 10px 8px; font-size: 13.5px; text-align: center; }
+    .wrap { padding: 0 10px; margin: 10px auto; }
+    .card { padding: 12px; border-radius: 12px; }
+    .controls { flex-direction: column; gap: 8px; }
+    .search-inp, select.filter-sel { width: 100%; min-width: 0; font-size: 16px; padding: 11px 12px; }
+    .shiur-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 11px 8px; }
+    .shiur-info { min-width: 0; }
+    .shiur-title { font-size: 15px; line-height: 1.35; }
+    .shiur-btns { width: 100%; }
+    .shiur-btns .btn-sm { flex: 1; justify-content: center; padding: 9px 10px; font-size: 13.5px; }
+    .speed-grid { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .quality-grid { grid-template-columns: 1fr; gap: 8px; }
+    .export-bar { flex-direction: column; align-items: stretch; }
+    .btn-go { width: 100%; padding: 13px 16px; font-size: 15px; }
+    .player-bar { padding: 8px 10px; }
+    .player-title { font-size: 13.5px; }
+    .player-controls { gap: 6px; }
+    .player-controls audio { width: 100%; min-width: 0; order: -1; }
+    .p-btn { padding: 7px 9px; font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="brand">
+      <img src="logo.png" alt="הרב דוד אמיתי" />
+      <div>
+        <h1>מאגר שיעורי הרב דוד אמיתי שליט"א — אונליין</h1>
+        <div class="sub" id="heroStats">טוען את מאגר השיעורים...</div>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <button class="btn-top" id="btnCopyRss">🎙️ קישור לפודקאסט (RSS)</button>
+      <a class="btn-top gold" href="https://github.com/chaimbarilan-svg/rav-david-amitai-app/releases/latest" target="_blank" rel="noopener">💻 הורד תוכנה ניידת למחשב (.exe)</a>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs-bar">
+  <button class="tab-btn active" data-tab="listen">🎧 האזנה, חיפוש ודפי מקורות</button>
+  <button class="tab-btn" data-tab="convert">⚡ הורדה לנגן / USB / ZIP (שינוי מהירות וכיווץ)</button>
+</nav>
+
+<main class="wrap">
+
+  <!-- TAB 1: LISTEN & SEARCH -->
+  <section id="tab-listen" class="card">
+    <div class="controls">
+      <input id="qListen" class="search-inp" type="search" placeholder="🔍 חיפוש חופשי: פרשה, מועד, ספר, מקום או שנה (למשל: תומר דבורה / חנוכה / אביתר / תשפ''ו)..." />
+      <select id="mfListen" class="filter-sel"><option value="">כל התיקיות הראשיות</option></select>
+      <select id="sfListen" class="filter-sel" style="display:none;"><option value="">כל תתי-התיקיות</option></select>
+    </div>
+    <div id="listenCount" style="font-size:13px;color:var(--muted);margin-bottom:8px;font-weight:600;"></div>
+    <div id="listenList">טוען רשימת שיעורים...</div>
+    <div id="loadMoreWrap" style="text-align:center;margin-top:12px;display:none;">
+      <button class="btn-sm primary" id="btnLoadMore">טען עוד שיעורים ⬇</button>
+    </div>
+  </section>
+
+  <!-- TAB 2: CONVERT & TRANSFER TO USB / ZIP -->
+  <section id="tab-convert" style="display:none;">
+    <div class="card">
+      <h2 style="margin:0 0 6px;color:var(--navy);font-size:18px;">1. בחר שיעורים או תיקיות להורדה והמרה</h2>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted);">השינוי במהירות והכיווץ מתבצעים ישירות בדפדפן שלך — ללא צורך בהתקנת תוכנה!</p>
+      <div class="presets">
+        <button class="preset-btn" data-preset="full">📘 כל השיעורים המלאים</button>
+        <button class="preset-btn" data-preset="short">⚡ כל החיזוקים והקצרים</button>
+        <button class="preset-btn" data-preset="all">☑ כל המאגר</button>
+        <button class="preset-btn" data-preset="none">✕ נקה בחירה</button>
+      </div>
+      <div class="controls" style="margin-bottom:8px;">
+        <input id="qTree" class="search-inp" type="search" placeholder="🔍 סנן תיקיות או שיעורים לבחירה..." />
+      </div>
+      <div id="treeBox" class="tree-box">טוען עץ תיקיות...</div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;padding:9px 12px;background:var(--gold-soft);border:1px solid #f0d999;border-radius:9px;font-size:13.5px;font-weight:600;">
+        <label style="cursor:pointer;"><input type="checkbox" id="chkTxt" checked /> 📄 צרף דפי מקורות לקריאה בנוקיות (TXT)</label>
+        <label style="cursor:pointer;"><input type="checkbox" id="chkPdf" /> 📑 צרף דפי מקורות מקוריים (PDF)</label>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px;">
+      <h2 style="margin:0 0 6px;color:var(--navy);font-size:18px;">2. בחר מהירות האזנה ורמת כיווץ</h2>
+      <div class="speed-grid" id="speedGrid">
+        <div class="choice-card selected" data-speed="1.0"><div class="choice-title">רגילה (1.0x)</div><div class="choice-sub">מהירות טבעית</div></div>
+        <div class="choice-card" data-speed="1.15"><div class="choice-title">1.15x</div><div class="choice-sub">חסכון 13%</div></div>
+        <div class="choice-card" data-speed="1.25"><div class="choice-title">1.25x</div><div class="choice-sub">חסכון 20%</div></div>
+        <div class="choice-card" data-speed="1.5"><div class="choice-title">1.5x</div><div class="choice-sub">חסכון 33%</div></div>
+        <div class="choice-card" data-speed="1.75"><div class="choice-title">1.75x</div><div class="choice-sub">חסכון 43%</div></div>
+        <div class="choice-card" data-speed="2.0"><div class="choice-title">2.0x</div><div class="choice-sub">חסכון 50%</div></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;">
+        <b style="font-size:13.5px;color:var(--navy);">מהירות חופשית:</b>
+        <input type="range" id="speedSlider" min="0.5" max="3.0" step="0.05" value="1.0" style="flex:1;min-width:160px;accent-color:var(--navy);" />
+        <input type="number" id="speedInput" min="0.5" max="3.0" step="0.05" value="1.00" style="width:72px;padding:5px;border-radius:7px;border:1.5px solid var(--navy);font-weight:700;text-align:center;" />
+        <b>×</b>
+      </div>
+
+      <div class="quality-grid" id="qualityGrid">
+        <div class="quality-card selected" data-bitrate="original">
+          <div class="choice-title">איכות מקורית (64k)</div>
+          <div class="choice-sub">הורדה ישירה ומהירה ללא המרה ב-1.0x</div>
+          <div class="meta-pill" style="display:inline-block;margin-top:6px;" data-est="original">—</div>
+        </div>
+        <div class="quality-card" data-bitrate="32k">
+          <div class="choice-title">איכות גבוהה (32k)</div>
+          <div class="choice-sub">חוסך כ-50% • צלול מאוד לדיבור</div>
+          <div class="meta-pill" style="display:inline-block;margin-top:6px;" data-est="32k">—</div>
+        </div>
+        <div class="quality-card" data-bitrate="24k">
+          <div class="choice-title">קומפקטי (24k)</div>
+          <div class="choice-sub">חוסך כ-62% • מעולה לנגנים</div>
+          <div class="meta-pill" style="display:inline-block;margin-top:6px;" data-est="24k">—</div>
+        </div>
+        <div class="quality-card" data-bitrate="16k">
+          <div class="choice-title">חיסכון גבוה (16k)</div>
+          <div class="choice-sub">חוסך כ-75% • כ-3.5GB לכל המאגר</div>
+          <div class="meta-pill" style="display:inline-block;margin-top:6px;" data-est="16k">—</div>
+        </div>
+        <div class="quality-card" data-bitrate="12k">
+          <div class="choice-title">אולטרה-חיסכון (12k)</div>
+          <div class="choice-sub">הכי קטן • ~3GB לכל 531 השעות</div>
+          <div class="meta-pill" style="display:inline-block;margin-top:6px;" data-est="12k">—</div>
+        </div>
+      </div>
+
+      <div class="export-bar">
+        <div>
+          <div id="convSummary" style="font-weight:800;font-size:15px;color:var(--navy);">בחר שיעורים להתחלה...</div>
+          <div id="convHint" style="font-size:12.5px;color:var(--muted);margin-top:2px;"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-go" id="btnExportUsb" disabled>📂 שמור ישירות לתיקייה / כונן USB</button>
+          <button class="btn-go secondary" id="btnExportZip" disabled>📦 הורד כקובץ ZIP</button>
+        </div>
+      </div>
+
+      <div class="prog-box" id="progBox">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+          <b id="progTitle" style="color:var(--navy);">מעבד ומוריד שיעורים...</b>
+          <button class="btn-sm" id="btnAbortConv" style="color:var(--red);border-color:#fca5a5;">⏹ עצור</button>
+        </div>
+        <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+        <div id="progStatus" style="font-size:13px;color:var(--muted);"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Sticky Audio Player -->
+<div class="player-bar" id="playerBar">
+  <div class="player-inner">
+    <div class="player-top">
+      <div>
+        <div class="player-title" id="pTitle"></div>
+        <div style="font-size:12px;color:#bfdbfe;" id="pMeta"></div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;" id="pSheets"></div>
+    </div>
+    <div class="player-controls">
+      <button class="p-btn" id="pBack15">⏪ 15-</button>
+      <audio id="audioEl" controls preload="metadata"></audio>
+      <button class="p-btn" id="pFwd15">15+ ⏩</button>
+      <div style="display:flex;gap:4px;" id="pSpeedBtns">
+        <button class="p-btn active" data-ps="1">1x</button>
+        <button class="p-btn" data-ps="1.25">1.25x</button>
+        <button class="p-btn" data-ps="1.5">1.5x</button>
+        <button class="p-btn" data-ps="1.75">1.75x</button>
+        <button class="p-btn" data-ps="2">2x</button>
+      </div>
+      <a class="p-btn" id="pDownload" download>⬇ הורד</a>
+      <button class="p-btn" id="pShare">🔗 שתף</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightweight JSZip for ZIP downloads -->
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+<script>
+let CAT = null;
+let FILES = [];
+let FILTERED = [];
+let VISIBLE_LIMIT = 80;
+let CURRENT_ID = "";
+const SELECTED = new Set();
+const EXPANDED = new Set();
+let TREE_ROOTS = [];
+const NODE_BY_ID = {};
+let selSpeed = 1.0;
+let selBitrate = "original";
+let ABORT_CONV = false;
+let FFMPEG_INST = null;
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function fmtDur(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}` : `${m}:${String(s).padStart(2,"0")}`;
+}
+function fmtSize(b) {
+  if (b < 1024 * 1024) return Math.round(b / 1024) + " KB";
+  const mb = b / (1024 * 1024);
+  return mb < 1024 ? mb.toFixed(1) + " MB" : (mb / 1024).toFixed(2) + " GB";
+}
+function fileUrl(key) {
+  return `${CAT.archive_dl_base}/${key}`;
+}
+
+// Tabs
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const tab = btn.dataset.tab;
+    document.getElementById("tab-listen").style.display = tab === "listen" ? "block" : "none";
+    document.getElementById("tab-convert").style.display = tab === "convert" ? "block" : "none";
+  };
+});
+
+document.getElementById("btnCopyRss").onclick = async () => {
+  const rssUrl = new URL("podcast.xml", window.location.href).href;
+  try {
+    await navigator.clipboard.writeText(rssUrl);
+    alert("קישור הפודקאסט הועתק!\nהדבק אותו באפליקציית הפודקאסטים שלך:\n" + rssUrl);
+  } catch {
+    prompt("העתק את קישור הפודקאסט (RSS):", rssUrl);
+  }
+};
+
+// Load catalog.json
+async function init() {
+  const res = await fetch("catalog.json?t=" + Date.now());
+  CAT = await res.json();
+  FILES = CAT.files || [];
+  document.getElementById("heroStats").innerHTML =
+    `<b>${CAT.total_files.toLocaleString()}</b> שיעורים • <b>${CAT.total_hours.toLocaleString()}</b> שעות לימוד • <b>${CAT.total_sheets}</b> דפי מקורות (PDF + TXT)`;
+
+  // Populate main-folder dropdown
+  const mains = [...new Set(FILES.map(f => f.main))].sort();
+  const mfSel = document.getElementById("mfListen");
+  mains.forEach(m => {
+    const o = document.createElement("option");
+    o.value = m; o.textContent = m;
+    mfSel.appendChild(o);
+  });
+
+  buildTreeData();
+  renderListen();
+  renderTree();
+  updateConvSummary();
+
+  // Support direct #play=<id> share links!
+  if (location.hash.startsWith("#play=")) {
+    const pid = location.hash.slice(6);
+    const f = FILES.find(x => x.id === pid);
+    if (f) playShiur(f);
+  }
+}
+
+// --- TAB 1: LISTEN & SEARCH ---
+function updateSubDropdown() {
+  const mf = document.getElementById("mfListen").value;
+  const sfSel = document.getElementById("sfListen");
+  if (!mf) {
+    sfSel.style.display = "none";
+    sfSel.innerHTML = `<option value="">כל תתי-התיקיות</option>`;
+    return;
+  }
+  const subs = [...new Set(FILES.filter(f => f.main === mf && f.sub).map(f => f.sub))].sort();
+  if (!subs.length) {
+    sfSel.style.display = "none";
+    sfSel.innerHTML = `<option value="">כל תתי-התיקיות</option>`;
+    return;
+  }
+  sfSel.style.display = "inline-block";
+  sfSel.innerHTML = `<option value="">כל תתי-התיקיות (${subs.length})</option>` +
+    subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+}
+
+function renderListen(resetLimit = true) {
+  if (resetLimit) VISIBLE_LIMIT = 80;
+  const q = document.getElementById("qListen").value.trim().toLowerCase();
+  const mf = document.getElementById("mfListen").value;
+  const sf = document.getElementById("sfListen").value;
+
+  FILTERED = FILES.filter(f =>
+    (!mf || f.main === mf) &&
+    (!sf || f.sub === sf) &&
+    (!q || (f.name + " " + f.main + " " + f.sub).toLowerCase().includes(q))
+  );
+
+  document.getElementById("listenCount").textContent =
+    `מציג ${Math.min(VISIBLE_LIMIT, FILTERED.length).toLocaleString()} מתוך ${FILTERED.length.toLocaleString()} שיעורים`;
+
+  const slice = FILTERED.slice(0, VISIBLE_LIMIT);
+  const listEl = document.getElementById("listenList");
+  if (!slice.length) {
+    listEl.innerHTML = `<div style="padding:26px;text-align:center;color:var(--muted);">לא נמצאו שיעורים התואמים לחיפוש.</div>`;
+    document.getElementById("loadMoreWrap").style.display = "none";
+    return;
+  }
+
+  listEl.innerHTML = slice.map(f => {
+    const sheets = (CAT.sheets_by_dir && CAT.sheets_by_dir[f.dir]) || [];
+    const pdfSh = sheets.find(s => s.ext === "pdf");
+    const isPlay = f.id === CURRENT_ID;
+    return `
+      <div class="shiur-row ${isPlay ? "playing" : ""}" data-id="${esc(f.id)}">
+        <div class="shiur-info">
+          <div class="shiur-title">${esc(f.name)}</div>
+          <div class="shiur-meta">${esc(f.main)}${f.sub ? " ◀ " + esc(f.sub) : ""} • ${fmtDur(f.dur)} • ${fmtSize(f.bytes)}</div>
+        </div>
+        <div class="shiur-btns">
+          <button class="btn-sm primary" onclick="playById('${esc(f.id)}')">${isPlay ? "🔊 מתנגן" : "▶ האזן"}</button>
+          <a class="btn-sm" href="${esc(fileUrl(f.key))}" download="${esc(f.name + '.mp3')}" target="_blank" rel="noopener">⬇ הורד</a>
+          ${pdfSh ? `<a class="btn-sm gold" href="${esc(fileUrl(pdfSh.key))}" target="_blank" rel="noopener">📄 דף מקורות</a>` : ""}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("loadMoreWrap").style.display = FILTERED.length > VISIBLE_LIMIT ? "block" : "none";
+}
+
+document.getElementById("qListen").oninput = () => renderListen(true);
+document.getElementById("mfListen").onchange = () => { updateSubDropdown(); renderListen(true); };
+document.getElementById("sfListen").onchange = () => renderListen(true);
+document.getElementById("btnLoadMore").onclick = () => { VISIBLE_LIMIT += 100; renderListen(false); };
+
+// Sticky Audio Player with Resume-Position
+const audioEl = document.getElementById("audioEl");
+window.playById = function(id) {
+  const f = FILES.find(x => x.id === id);
+  if (f) playShiur(f);
+};
+
+function playShiur(f) {
+  CURRENT_ID = f.id;
+  const bar = document.getElementById("playerBar");
+  bar.classList.add("show");
+  document.getElementById("pTitle").textContent = f.name;
+  document.getElementById("pMeta").textContent = `${f.main}${f.sub ? " ◀ " + f.sub : ""} • ${fmtDur(f.dur)}`;
+  const url = fileUrl(f.key);
+  document.getElementById("pDownload").href = url;
+  document.getElementById("pDownload").download = f.name + ".mp3";
+
+  const sheets = (CAT.sheets_by_dir && CAT.sheets_by_dir[f.dir]) || [];
+  document.getElementById("pSheets").innerHTML = sheets.slice(0, 4).map(s =>
+    `<a class="p-btn" href="${esc(fileUrl(s.key))}" target="_blank" rel="noopener">${s.ext === "pdf" ? "📑 PDF" : "📄 TXT"}: ${esc(s.name.slice(0, 26))}</a>`
+  ).join("");
+
+  audioEl.src = url;
+  const savedPos = parseFloat(localStorage.getItem("rav_pos_" + f.id) || "0");
+  audioEl.onloadedmetadata = () => {
+    if (savedPos > 5 && savedPos < audioEl.duration - 10) audioEl.currentTime = savedPos;
+    const savedRate = parseFloat(localStorage.getItem("rav_rate") || "1");
+    audioEl.playbackRate = savedRate;
+  };
+  audioEl.play().catch(() => {});
+  renderListen(false);
+}
+
+audioEl.ontimeupdate = () => {
+  if (CURRENT_ID && audioEl.currentTime > 3) {
+    localStorage.setItem("rav_pos_" + CURRENT_ID, String(Math.floor(audioEl.currentTime)));
+  }
+};
+document.getElementById("pBack15").onclick = () => { audioEl.currentTime = Math.max(0, audioEl.currentTime - 15); };
+document.getElementById("pFwd15").onclick = () => { audioEl.currentTime = Math.min(audioEl.duration || 99999, audioEl.currentTime + 15); };
+document.querySelectorAll("#pSpeedBtns .p-btn").forEach(b => {
+  b.onclick = () => {
+    const r = parseFloat(b.dataset.ps);
+    audioEl.playbackRate = r;
+    localStorage.setItem("rav_rate", String(r));
+    document.querySelectorAll("#pSpeedBtns .p-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+  };
+});
+document.getElementById("pShare").onclick = async () => {
+  if (!CURRENT_ID) return;
+  const shareUrl = `${location.origin}${location.pathname}#play=${CURRENT_ID}`;
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    alert("קישור ישיר לשיעור הועתק ללוח!");
+  } catch {
+    prompt("העתק קישור לשיעור:", shareUrl);
+  }
+};
+
+// --- TAB 2: TREE + IN-BROWSER CONVERSION ---
+function buildTreeData() {
+  const rootMap = {};
+  let nid = 0;
+  function getOrCreate(parentMap, name) {
+    if (!parentMap[name]) {
+      const id = "t_" + (++nid);
+      parentMap[name] = { id, name, childMap: {}, children: [], files: [] };
+      NODE_BY_ID[id] = parentMap[name];
+    }
+    return parentMap[name];
+  }
+  for (const f of FILES) {
+    const parts = f.rel.split("/");
+    let curMap = rootMap;
+    let node = null;
+    for (let i = 0; i < parts.length - 1; i++) {
+      node = getOrCreate(curMap, parts[i]);
+      curMap = node.childMap;
+    }
+    if (node) node.files.push(f);
+  }
+  function finalize(map) {
+    return Object.values(map).sort((a,b) => a.name.localeCompare(b.name)).map(n => {
+      n.children = finalize(n.childMap);
+      delete n.childMap;
+      return n;
+    });
+  }
+  TREE_ROOTS = finalize(rootMap);
+}
+
+function collectFiles(node) {
+  const out = [...node.files];
+  for (const ch of node.children) out.push(...collectFiles(ch));
+  return out;
+}
+
+function renderNode(node, depth, q) {
+  const nFiles = collectFiles(node);
+  const nameMatch = !q || node.name.toLowerCase().includes(q);
+  const descMatch = !q || nameMatch || nFiles.some(f => f.rel.toLowerCase().includes(q));
+  if (!descMatch) return "";
+  const selCnt = nFiles.filter(f => SELECTED.has(f.rel)).length;
+  const checked = selCnt === nFiles.length && nFiles.length > 0 ? "checked" : "";
+  const isOpen = EXPANDED.has(node.id) || (q && !nameMatch);
+  const durSum = nFiles.reduce((a,f) => a + f.dur, 0);
+
+  const chHtml = node.children.map(ch => renderNode(ch, depth + 1, q)).join("");
+  const fHtml = node.files
+    .filter(f => !q || nameMatch || f.name.toLowerCase().includes(q))
+    .map(f => `
+      <div class="row-line" style="padding-right:10px;">
+        <input type="checkbox" class="chk-f" data-rel="${esc(f.rel)}" ${SELECTED.has(f.rel) ? "checked" : ""} />
+        <span style="font-size:13.5px;">🎧 ${esc(f.name)}</span>
+        <span class="meta-pill">${fmtDur(f.dur)}</span>
+      </div>
+    `).join("");
+
+  return `
+    <div>
+      <div class="row-line" data-toggle="${node.id}">
+        <span class="caret">${isOpen ? "▼" : "◀"}</span>
+        <input type="checkbox" class="chk-n" data-nid="${node.id}" ${checked} />
+        <span style="font-weight:${depth === 0 ? 700 : 600};font-size:${depth === 0 ? 14.5 : 13.5}px;">${esc(node.name)}</span>
+        <span class="meta-pill">${selCnt ? selCnt + " / " : ""}${nFiles.length} שיעורים • ${(durSum/3600).toFixed(1)} שע'</span>
+      </div>
+      <div class="children ${isOpen ? "open" : ""}" id="ch_${node.id}">${chHtml}${fHtml}</div>
+    </div>
+  `;
+}
+
+function renderTree() {
+  const q = document.getElementById("qTree").value.trim().toLowerCase();
+  const box = document.getElementById("treeBox");
+  box.innerHTML = TREE_ROOTS.map(n => renderNode(n, 0, q)).join("") || `<div style="padding:18px;text-align:center;color:var(--muted);">אין תוצאות</div>`;
+
+  box.querySelectorAll("[data-toggle]").forEach(row => {
+    row.onclick = (e) => {
+      if (e.target.tagName === "INPUT") return;
+      const nid = row.dataset.toggle;
+      if (EXPANDED.has(nid)) EXPANDED.delete(nid); else EXPANDED.add(nid);
+      renderTree();
+    };
+  });
+  box.querySelectorAll(".chk-n").forEach(cb => {
+    cb.onchange = (e) => {
+      e.stopPropagation();
+      const nf = collectFiles(NODE_BY_ID[cb.dataset.nid]);
+      nf.forEach(f => cb.checked ? SELECTED.add(f.rel) : SELECTED.delete(f.rel));
+      renderTree();
+      updateConvSummary();
+    };
+  });
+  box.querySelectorAll(".chk-f").forEach(cb => {
+    cb.onchange = () => {
+      if (cb.checked) SELECTED.add(cb.dataset.rel); else SELECTED.delete(cb.dataset.rel);
+      renderTree();
+      updateConvSummary();
+    };
+  });
+}
+
+document.getElementById("qTree").oninput = renderTree;
+document.querySelectorAll(".preset-btn").forEach(b => {
+  b.onclick = () => {
+    const p = b.dataset.preset;
+    SELECTED.clear();
+    if (p === "all") FILES.forEach(f => SELECTED.add(f.rel));
+    else if (p === "full") FILES.filter(f => !f.main.startsWith("10") && !f.main.startsWith("11") && !f.main.startsWith("12")).forEach(f => SELECTED.add(f.rel));
+    else if (p === "short") FILES.filter(f => f.main.startsWith("10") || f.main.startsWith("11") || f.main.startsWith("12")).forEach(f => SELECTED.add(f.rel));
+    renderTree();
+    updateConvSummary();
+  };
+});
+
+function setSpeed(v) {
+  selSpeed = Math.max(0.5, Math.min(3.0, Math.round(v * 20) / 20));
+  document.getElementById("speedSlider").value = selSpeed;
+  document.getElementById("speedInput").value = selSpeed.toFixed(2);
+  document.querySelectorAll("#speedGrid .choice-card").forEach(c => {
+    c.classList.toggle("selected", Math.abs(parseFloat(c.dataset.speed) - selSpeed) < 0.01);
+  });
+  updateConvSummary();
+}
+document.querySelectorAll("#speedGrid .choice-card").forEach(c => { c.onclick = () => setSpeed(parseFloat(c.dataset.speed)); });
+document.getElementById("speedSlider").oninput = e => setSpeed(parseFloat(e.target.value));
+document.getElementById("speedInput").oninput = e => { const v = parseFloat(e.target.value); if (!isNaN(v)) setSpeed(v); };
+document.querySelectorAll("#qualityGrid .quality-card").forEach(c => {
+  c.onclick = () => {
+    document.querySelectorAll("#qualityGrid .quality-card").forEach(x => x.classList.remove("selected"));
+    c.classList.add("selected");
+    selBitrate = c.dataset.bitrate;
+    updateConvSummary();
+  };
+});
+
+function estBytes(origB, br = selBitrate) {
+  const ratio = { original: 1.0, "32k": 0.50, "24k": 0.38, "16k": 0.25, "12k": 0.19 }[br] || 1.0;
+  return origB * ratio / Math.max(0.25, selSpeed);
+}
+
+function updateConvSummary() {
+  const chosen = FILES.filter(f => SELECTED.has(f.rel));
+  const origB = chosen.reduce((a,f) => a + f.bytes, 0);
+  const dur = chosen.reduce((a,f) => a + f.dur, 0);
+  document.querySelectorAll("[data-est]").forEach(el => {
+    el.textContent = chosen.length ? `ב-${selSpeed}x: ${fmtSize(estBytes(origB, el.dataset.est))}` : "—";
+  });
+  const sumEl = document.getElementById("convSummary");
+  const hintEl = document.getElementById("convHint");
+  const canUsb = typeof window.showDirectoryPicker === "function";
+  document.getElementById("btnExportUsb").style.display = canUsb ? "inline-block" : "none";
+  document.getElementById("btnExportUsb").disabled = !chosen.length;
+  document.getElementById("btnExportZip").disabled = !chosen.length;
+
+  if (!chosen.length) {
+    sumEl.textContent = "בחר שיעורים להתחלה...";
+    hintEl.textContent = "";
+    return;
+  }
+  sumEl.textContent = `נבחרו ${chosen.length.toLocaleString()} שיעורים (${(dur/3600/selSpeed).toFixed(1)} שע' ב-${selSpeed}x) • נפח משוער: ${fmtSize(estBytes(origB))}`;
+  const needsConvert = selBitrate !== "original" || Math.abs(selSpeed - 1.0) >= 0.01;
+  hintEl.textContent = needsConvert
+    ? "⚙️ יתבצע עיבוד שמע (שינוי מהירות/כיווץ) ישירות בדפדפן שלך."
+    : "⚡ הורדה ישירה ומהירה באיכות מקורית ללא צורך בהמרה.";
+}
+
+// --- IN-BROWSER FFMPEG.WASM SINGLE-THREAD ENGINE (NO COOP/COEP NEEDED!) ---
+async function ensureFFmpeg(statusCb) {
+  if (FFMPEG_INST) return FFMPEG_INST;
+  statusCb("טוען מנוע המרת שמע (FFmpeg) לדפדפן — חד-פעמי (~30MB)...");
+  const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
+    import("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js"),
+    import("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js"),
+  ]);
+  const ff = new FFmpeg();
+  const base = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm";
+  await ff.load({
+    coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, "text/javascript"),
+    wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, "application/wasm"),
+  });
+  FFMPEG_INST = ff;
+  return ff;
+}
+
+function buildAtempo(speed) {
+  const parts = [];
+  let c = Math.max(0.5, Math.min(3.0, speed));
+  while (c > 2.0) { parts.push("atempo=2.0"); c /= 2.0; }
+  while (c < 0.5) { parts.push("atempo=0.5"); c /= 0.5; }
+  parts.push(`atempo=${c.toFixed(4)}`);
+  return parts.join(",");
+}
+
+async function convertBuffer(rawBytes, statusCb) {
+  const needsConvert = selBitrate !== "original" || Math.abs(selSpeed - 1.0) >= 0.01;
+  if (!needsConvert) return rawBytes;
+  const ff = await ensureFFmpeg(statusCb);
+  await ff.writeFile("in.mp3", new Uint8Array(rawBytes));
+  const args = ["-i", "in.mp3", "-vn"];
+  if (Math.abs(selSpeed - 1.0) >= 0.01) args.push("-af", buildAtempo(selSpeed));
+  const brMap = { original: ["44100", "64k"], "32k": ["22050", "32k"], "24k": ["22050", "24k"], "16k": ["22050", "16k"], "12k": ["16000", "12k"] };
+  const [ar, br] = brMap[selBitrate] || ["44100", "64k"];
+  args.push("-ac", "1", "-ar", ar, "-c:a", "libmp3lame", "-b:a", br, "-map_metadata", "0", "out.mp3");
+  await ff.exec(args);
+  const out = await ff.readFile("out.mp3");
+  await ff.deleteFile("in.mp3");
+  await ff.deleteFile("out.mp3");
+  return out;
+}
+
+async function writeToDirHandle(rootHandle, relPath, uint8Data) {
+  const parts = relPath.split("/");
+  let cur = rootHandle;
+  for (let i = 0; i < parts.length - 1; i++) {
+    cur = await cur.getDirectoryHandle(parts[i], { create: true });
+  }
+  const fh = await cur.getFileHandle(parts[parts.length - 1], { create: true });
+  const w = await fh.createWritable();
+  await w.write(uint8Data);
+  await w.close();
+}
+
+async function runExport(mode) {
+  const chosen = FILES.filter(f => SELECTED.has(f.rel));
+  if (!chosen.length) return;
+  if (mode === "zip" && chosen.length > 150) {
+    if (!confirm(`בחרת ${chosen.length} שיעורים להורדה ב-ZIP אחד — זה עלול להעמיס על זיכרון הדפדפן.\nלהורדות גדולות מומלץ להשתמש בכפתור "שמור ישירות לתיקייה / כונן USB" או בתוכנה הניידת. להמשיך בכל זאת?`)) return;
+  }
+
+  let dirHandle = null;
+  let zip = null;
+  if (mode === "usb") {
+    try {
+      dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    } catch { return; }
+  } else {
+    zip = new JSZip();
+  }
+
+  ABORT_CONV = false;
+  const pBox = document.getElementById("progBox");
+  const pFill = document.getElementById("progFill");
+  const pTitle = document.getElementById("progTitle");
+  const pSt = document.getElementById("progStatus");
+  pBox.style.display = "block";
+  pFill.style.width = "2%";
+  document.getElementById("btnExportUsb").disabled = true;
+  document.getElementById("btnExportZip").disabled = true;
+
+  const incTxt = document.getElementById("chkTxt").checked;
+  const incPdf = document.getElementById("chkPdf").checked;
+  const seenSheetDirs = new Set();
+  let ok = 0, failed = 0;
+
+  try {
+    for (let i = 0; i < chosen.length; i++) {
+      if (ABORT_CONV) break;
+      const f = chosen[i];
+      pTitle.textContent = `מעבד שיעור ${i + 1} מתוך ${chosen.length}...`;
+      pSt.textContent = `מוריד: ${f.name}`;
+      try {
+        const resp = await fetch(fileUrl(f.key));
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        const outBytes = await convertBuffer(buf, (m) => { pSt.textContent = `${f.name} — ${m}`; });
+        if (mode === "usb") await writeToDirHandle(dirHandle, f.rel, outBytes);
+        else zip.file(f.rel, outBytes);
+        ok++;
+
+        // Copy matching source sheets once per folder
+        if ((incTxt || incPdf) && !seenSheetDirs.has(f.dir)) {
+          seenSheetDirs.add(f.dir);
+          const sheets = (CAT.sheets_by_dir && CAT.sheets_by_dir[f.dir]) || [];
+          for (const sh of sheets) {
+            if ((sh.ext === "txt" && incTxt) || (sh.ext === "pdf" && incPdf)) {
+              try {
+                const sr = await fetch(fileUrl(sh.key));
+                if (sr.ok) {
+                  const sb = new Uint8Array(await sr.arrayBuffer());
+                  const shRel = `${f.dir}/דפי מקורות/${sh.name}`;
+                  if (mode === "usb") await writeToDirHandle(dirHandle, shRel, sb);
+                  else zip.file(shRel, sb);
+                }
+              } catch {}
+            }
+          }
+        }
+      } catch (e) {
+        failed++;
+        pSt.textContent = `שגיאה בשיעור ${f.name}: ${e.message}`;
+      }
+      pFill.style.width = Math.round(((i + 1) / chosen.length) * 100) + "%";
+    }
+
+    if (!ABORT_CONV && mode === "zip" && ok > 0) {
+      pTitle.textContent = "אורז קובץ ZIP להורדה...";
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `שיעורי_הרב_דוד_אמיתי_${selSpeed}x_${selBitrate}.zip`;
+      a.click();
+    }
+    pTitle.textContent = ABORT_CONV ? "ההורדה נעצרה לבקשתך." : `✅ הושלם! הועברו ${ok} שיעורים` + (failed ? ` (שגיאות: ${failed})` : "");
+    pSt.textContent = mode === "usb" ? "כל השיעורים נשמרו ישירות לתיקייה שבחרת!" : "קובץ ה-ZIP ירד למחשב שלך.";
+  } finally {
+    updateConvSummary();
+  }
+}
+
+document.getElementById("btnExportUsb").onclick = () => runExport("usb");
+document.getElementById("btnExportZip").onclick = () => runExport("zip");
+document.getElementById("btnAbortConv").onclick = () => { ABORT_CONV = true; };
+
+init();
+</script>
+</body>
+</html>
