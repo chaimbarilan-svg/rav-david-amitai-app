@@ -448,15 +448,14 @@
 
 <main class="wrap">
 
-  <!-- TAB 1: LISTEN & SEARCH -->
+  <!-- TAB 1: LISTEN & SEARCH (Default: Expandable Folder Tree like the Desktop App!) -->
   <section id="tab-listen" class="card">
     <div class="controls">
       <input id="qListen" class="search-inp" type="search" placeholder="🔍 חיפוש חופשי: פרשה, מועד, ספר, מקום או שנה (למשל: תומר דבורה / חנוכה / אביתר / תשפ''ו)..." />
-      <select id="mfListen" class="filter-sel"><option value="">כל התיקיות הראשיות</option></select>
-      <select id="sfListen" class="filter-sel" style="display:none;"><option value="">כל תתי-התיקיות</option></select>
+      <button class="btn-sm" id="btnToggleListenMode" type="button">📋 תצוגת רשימה</button>
     </div>
     <div id="listenCount" style="font-size:13px;color:var(--muted);margin-bottom:8px;font-weight:600;"></div>
-    <div id="listenList">טוען רשימת שיעורים...</div>
+    <div id="listenList">טוען את תיקיות המאגר...</div>
     <div id="loadMoreWrap" style="text-align:center;margin-top:12px;display:none;">
       <button class="btn-sm primary" id="btnLoadMore">טען עוד שיעורים ⬇</button>
     </div>
@@ -643,15 +642,6 @@ async function init() {
   document.getElementById("heroStats").innerHTML =
     `<b>${CAT.total_files.toLocaleString()}</b> שיעורים • <b>${CAT.total_hours.toLocaleString()}</b> שעות לימוד • <b>${CAT.total_sheets}</b> דפי מקורות (PDF + TXT)`;
 
-  // Populate main-folder dropdown
-  const mains = [...new Set(FILES.map(f => f.main))].sort();
-  const mfSel = document.getElementById("mfListen");
-  mains.forEach(m => {
-    const o = document.createElement("option");
-    o.value = m; o.textContent = m;
-    mfSel.appendChild(o);
-  });
-
   buildTreeData();
   renderListen();
   renderTree();
@@ -665,43 +655,101 @@ async function init() {
   }
 }
 
-// --- TAB 1: LISTEN & SEARCH ---
-function updateSubDropdown() {
-  const mf = document.getElementById("mfListen").value;
-  const sfSel = document.getElementById("sfListen");
-  if (!mf) {
-    sfSel.style.display = "none";
-    sfSel.innerHTML = `<option value="">כל תתי-התיקיות</option>`;
-    return;
+// --- TAB 1: LISTEN & SEARCH (Default: Expandable Folder Tree matching the Desktop App!) ---
+let LISTEN_MODE = "tree"; // "tree" | "list"
+const LISTEN_OPEN = new Set();
+
+function renderShiurRowHtml(f) {
+  const sheets = (CAT.sheets_by_dir && CAT.sheets_by_dir[f.dir]) || [];
+  const pdfSh = sheets.find(s => s.ext === "pdf");
+  const isPlay = f.id === CURRENT_ID;
+  return `
+    <div class="shiur-row ${isPlay ? "playing" : ""}" data-id="${esc(f.id)}">
+      <div class="shiur-info">
+        <div class="shiur-title">🎧 ${esc(f.name)}</div>
+        <div class="shiur-meta">${fmtDur(f.dur)} • ${fmtSize(f.bytes)}</div>
+      </div>
+      <div class="shiur-btns">
+        <button class="btn-sm primary" onclick="playById('${esc(f.id)}')">${isPlay ? "🔊 מתנגן" : "▶ האזן"}</button>
+        <a class="btn-sm" href="${esc(fileUrl(f.key))}" download="${esc(f.name + '.mp3')}" target="_blank" rel="noopener">⬇ הורד</a>
+        ${pdfSh ? `<a class="btn-sm gold" href="${esc(fileUrl(pdfSh.key))}" target="_blank" rel="noopener">📄 מקורות</a>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function renderListenTreeNode(node, depth) {
+  const nFiles = collectFiles(node);
+  const durSum = nFiles.reduce((a, f) => a + f.dur, 0);
+  const isOpen = LISTEN_OPEN.has(node.id);
+  const folderIcon = depth === 0 ? "📁" : "📂";
+
+  let innerHtml = "";
+  if (isOpen) {
+    // Show folder-level source sheets if any exist in this leaf folder
+    let sheetsBanner = "";
+    if (node.files.length) {
+      const dirKey = node.files[0].dir;
+      const shList = (CAT.sheets_by_dir && CAT.sheets_by_dir[dirKey]) || [];
+      if (shList.length) {
+        sheetsBanner = `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;margin:4px 0 6px;background:var(--gold-soft);border:1px solid #f0d999;border-radius:9px;align-items:center;">
+            <b style="font-size:12.5px;color:#78350f;">📄 דפי מקורות לתיקייה:</b>
+            ${shList.map(s => `<a class="btn-sm gold" style="padding:4px 9px;font-size:12px;" href="${esc(fileUrl(s.key))}" target="_blank" rel="noopener">${s.ext === "pdf" ? "📑 PDF" : "📄 TXT"}: ${esc(s.name.replace(/ - דף מקורות\.(pdf|txt)$/i, ""))}</a>`).join("")}
+          </div>
+        `;
+      }
+    }
+    const chHtml = node.children.map(ch => renderListenTreeNode(ch, depth + 1)).join("");
+    const fHtml = node.files.map(f => renderShiurRowHtml(f)).join("");
+    innerHtml = `<div class="children open">${sheetsBanner}${chHtml}${fHtml}</div>`;
   }
-  const subs = [...new Set(FILES.filter(f => f.main === mf && f.sub).map(f => f.sub))].sort();
-  if (!subs.length) {
-    sfSel.style.display = "none";
-    sfSel.innerHTML = `<option value="">כל תתי-התיקיות</option>`;
-    return;
-  }
-  sfSel.style.display = "inline-block";
-  sfSel.innerHTML = `<option value="">כל תתי-התיקיות (${subs.length})</option>` +
-    subs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+
+  return `
+    <div style="${depth === 0 ? "border-bottom:1px solid #e6edf5;padding:3px 0;" : ""}">
+      <div class="row-line" data-ltoggle="${node.id}" style="padding:${depth === 0 ? "10px 10px" : "8px 8px"};">
+        <span class="caret">${isOpen ? "▼" : "◀"}</span>
+        <span style="font-weight:${depth === 0 ? 800 : 700};font-size:${depth === 0 ? 15.5 : 14.5}px;color:${depth === 0 ? "var(--navy)" : "var(--text)"};">${folderIcon} ${esc(node.name)}</span>
+        <span class="meta-pill">${nFiles.length.toLocaleString()} שיעורים • ${(durSum / 3600).toFixed(1)} שע'</span>
+      </div>
+      ${innerHtml}
+    </div>
+  `;
 }
 
 function renderListen(resetLimit = true) {
   if (resetLimit) VISIBLE_LIMIT = 80;
   const q = document.getElementById("qListen").value.trim().toLowerCase();
-  const mf = document.getElementById("mfListen").value;
-  const sf = document.getElementById("sfListen").value;
+  const listEl = document.getElementById("listenList");
+  const modeBtn = document.getElementById("btnToggleListenMode");
 
+  if (!q && LISTEN_MODE === "tree") {
+    if (modeBtn) modeBtn.textContent = "📋 תצוגת רשימה";
+    document.getElementById("listenCount").textContent =
+      `בחר תיקייה לפתיחה (${TREE_ROOTS.length} תיקיות ראשיות • ${FILES.length.toLocaleString()} שיעורים)`;
+    listEl.innerHTML = TREE_ROOTS.map(n => renderListenTreeNode(n, 0)).join("");
+    document.getElementById("loadMoreWrap").style.display = "none";
+
+    listEl.querySelectorAll("[data-ltoggle]").forEach(row => {
+      row.onclick = () => {
+        const nid = row.dataset.ltoggle;
+        if (LISTEN_OPEN.has(nid)) LISTEN_OPEN.delete(nid);
+        else LISTEN_OPEN.add(nid);
+        renderListen(false);
+      };
+    });
+    return;
+  }
+
+  if (modeBtn) modeBtn.textContent = "📁 תצוגת תיקיות";
   FILTERED = FILES.filter(f =>
-    (!mf || f.main === mf) &&
-    (!sf || f.sub === sf) &&
-    (!q || (f.name + " " + f.main + " " + f.sub).toLowerCase().includes(q))
+    !q || (f.name + " " + f.main + " " + f.sub).toLowerCase().includes(q)
   );
 
   document.getElementById("listenCount").textContent =
     `מציג ${Math.min(VISIBLE_LIMIT, FILTERED.length).toLocaleString()} מתוך ${FILTERED.length.toLocaleString()} שיעורים`;
 
   const slice = FILTERED.slice(0, VISIBLE_LIMIT);
-  const listEl = document.getElementById("listenList");
   if (!slice.length) {
     listEl.innerHTML = `<div style="padding:26px;text-align:center;color:var(--muted);">לא נמצאו שיעורים התואמים לחיפוש.</div>`;
     document.getElementById("loadMoreWrap").style.display = "none";
@@ -731,8 +779,11 @@ function renderListen(resetLimit = true) {
 }
 
 document.getElementById("qListen").oninput = () => renderListen(true);
-document.getElementById("mfListen").onchange = () => { updateSubDropdown(); renderListen(true); };
-document.getElementById("sfListen").onchange = () => renderListen(true);
+document.getElementById("btnToggleListenMode").onclick = () => {
+  LISTEN_MODE = LISTEN_MODE === "tree" ? "list" : "tree";
+  if (LISTEN_MODE === "tree") document.getElementById("qListen").value = "";
+  renderListen(true);
+};
 document.getElementById("btnLoadMore").onclick = () => { VISIBLE_LIMIT += 100; renderListen(false); };
 
 // Sticky Audio Player with Resume-Position
